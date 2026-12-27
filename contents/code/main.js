@@ -495,11 +495,11 @@ function track(w) {
         else updateAbove();
     });
     on(w, "requestedTileChanged", () => {
-        // Plasma's own Meta+arrows put a window on half the screen. For a tile that means: move it that way.
+        // Plasma's Meta+arrows put a window on half the screen. For a tile that means: move it that way.
         if (!w.tile || !info.leaf || info.drag) return;
         const r = w.tile.relativeGeometry;
         w.tile = null; // while snapped, KWin wouldn't take it to a monitor that shows another desktop
-        moveDir(r.width < 1 ? (r.x > 0 ? "right" : "left") : (r.y > 0 ? "down" : "up"));
+        moveTile(info, r.width < 1 ? (r.x > 0 ? "right" : "left") : (r.y > 0 ? "down" : "up"));
         if (info.leaf) layout(spaces.get(info.key));
     });
     on(w, "frameGeometryAboutToChange", () => {
@@ -800,50 +800,19 @@ function pickInDirection(from, items, dir) {
     return best;
 }
 
-// Plasma has these too, but it looks for the active window's desktop on every monitor. With separate
-// desktops per monitor that misses the windows you see there, or finds hidden ones.
-function isFocusCandidate(w) {
-    if (!w || w.deleted || w.minimized || w.specialWindow) return false;
-    if (!(w.normalWindow || w.dialog)) return false;
-    if (w.onAllDesktops) return true;
-    const cur = desktopOn(w.output);
-    return arr(w.desktops).some(d => d.id === cur.id);
-}
-
-function focusDir(dir) {
-    const a = workspace.activeWindow;
-    const cands = arr(workspace.stackingOrder)
-        .filter(w => w !== a && isFocusCandidate(w))
-        .map(w => ({ rect: rect(w.frameGeometry), item: w }));
-    if (!cands.length) return;
-    if (!a) { workspace.activeWindow = cands[cands.length - 1].item; return; }
-    const t = pickInDirection(rect(a.frameGeometry), cands, dir);
-    if (t) workspace.activeWindow = t;
-}
-
-function moveDir(dir) {
-    const a = workspace.activeWindow;
-    if (!a || a.fullScreen) return;
-    const info = track(a);
-    if (!info) return;
-
-    if (info.leaf) {
-        const s = spaces.get(info.key);
-        info.maximized = false;
-        if (moveLeaf(s, info.leaf, dir)) { layout(s); return; }
-    }
-
-    // No neighbour (or floating): send it to the monitor in that direction.
-    const out = a.output;
-    if (!out) return;
+// Move a tile one step, or on to the next monitor if there is nothing further in that direction.
+function moveTile(info, dir) {
+    info.maximized = false;
+    if (moveLeaf(spaces.get(info.key), info.leaf, dir)) return;
+    const w = info.win;
     const outs = arr(workspace.screens)
-        .filter(o => o.name !== out.name)
+        .filter(o => o.name !== w.output.name)
         .map(o => ({ rect: rect(o.geometry), item: o }));
-    const target = pickInDirection(rect(out.geometry), outs, dir);
+    const target = pickInDirection(rect(w.output.geometry), outs, dir);
     if (!target) return;
     const s = getSpace(desktopOn(target), target);
     sendTo(info, target);
-    sync(a, info.leaf && s.tiling ? { space: s, enter: dir } : {});
+    sync(w, s.tiling ? { space: s, enter: dir } : {});
 }
 
 function toggleOrientation() {
@@ -909,17 +878,11 @@ function shortcut(name, text, keys, fn) {
     registerShortcut("StellarTiling" + name, "Stellar Tiling: " + text, keys, fn);
 }
 
+// Only what Plasma doesn't have itself, on keys it doesn't use. Moving tiles is Plasma's Meta+arrows, see track().
 // Plasma remembers the key of each name, so a new default only reaches existing installs under a new name.
 shortcut("Toggle", "Toggle tiling for active window", "Meta+Y", toggleFloat);
 shortcut("ToggleWorkspace", "Toggle tiling on this workspace", "Meta+Shift+Y", toggleTiling);
 shortcut("Orientation", "Toggle split orientation", "Meta+O", toggleOrientation);
-
-const KEYS = { left: "Left", right: "Right", up: "Up", down: "Down" };
-for (const dir of Object.keys(KEYS)) {
-    const k = KEYS[dir];
-    shortcut("FocusWindow" + k, "Focus window " + dir, "Meta+Alt+" + k, () => focusDir(dir));
-    shortcut("Move" + k, "Move window " + dir, "Meta+Shift+" + k, () => moveDir(dir));
-}
 
 return function stop() {
     if (dragged) endDrag();

@@ -90,12 +90,17 @@ function start(opts = {}) {
     }
     function close(id) { const w = wins[id]; delete wins[id]; w.deleted = true; workspace.windowRemoved.emit(w); }
     function set(id, prop, value) { wins[id][prop] = value; wins[id][prop + "Changed"].emit(); }
-    function press(id, ...names) { focus(id); names.forEach(n => shortcuts[n]()); }
+    // Our own shortcuts by name; MoveLeft and so on are Plasma's Meta+arrows.
+    function press(id, ...names) {
+        focus(id);
+        names.forEach(n => n.startsWith("Move") ? snap(id, n.slice(4).toLowerCase()) : shortcuts[n]());
+    }
 
     // Plasma's own Meta+arrow: put the focused window on half the screen.
     function snap(id, dir) {
         focus(id);
         const w = wins[id], o = w.output.geometry;
+        if (w.fullScreen) return;
         const r = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], up: [0, 0, 1, 0.5], down: [0, 0.5, 1, 0.5] }[dir];
         w.tile = { relativeGeometry: { x: r[0], y: r[1], width: r[2], height: r[3] } };
         w.frameGeometry = { x: o.x + r[0] * 1200, y: r[1] * 600, width: r[2] * 1200, height: r[3] * 600 };
