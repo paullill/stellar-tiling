@@ -81,19 +81,18 @@ Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Met
 | --- | --- | --- |
 | `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Cosmic Tiling: Focus window left / right / up / down |
 | `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Cosmic Tiling: Move window left / right |
-| `Meta+G` | Toggle Grid View | Cosmic Tiling: Toggle floating for active window |
 
 ## How to use
 
-Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y` to turn it off for the current desktop on the active monitor, and again to turn it back on.
+Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y` to float the active window, or `Meta+Shift+Y` to turn tiling off for the current desktop on the active monitor. Press the same keys again to go back.
 
 ### Default keyboard shortcuts
 
-| Action | Plasma's shortcut | COSMIC's shortcut | Behaviour |
+| Action | Shortcut | COSMIC's shortcut | Behaviour |
 | --- | --- | --- | --- |
-| Toggle tiling | | `Meta+Y` | Turn tiling on or off for the current desktop on the active monitor. |
-| Toggle floating | | `Meta+G` (*) | Exclude or re-include the focused window in tiling. |
-| Toggle split orientation | | `Meta+O` | Turn the focused window's row into a column, or back. |
+| Float or tile a window | `Meta+Y` | | Take the active window out of tiling, or put it back in its place. |
+| Toggle workspace tiling | `Meta+Shift+Y` | | Turn tiling on or off for the current desktop on the active monitor. |
+| Toggle split orientation | `Meta+O` | `Meta+O` | Turn the focused window's row into a column, or back. |
 | Move a tile | `Meta+arrows` | `Meta+Shift+arrows` (*) | Move the focused window one step in that direction (see below). At the edge of the layout it goes to the next monitor. |
 | Change focus | `Meta+Alt+arrows` | `Meta+arrows` (*) | Focus the closest window in that direction. |
 
@@ -136,7 +135,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Cosmic
 | --- | ---: | --- |
 | Gap between windows (`InnerGap`) | `8 px` | Space between neighbouring tiles. |
 | Gap around screen edges (`OuterGap`) | `8 px` | Space between the outer edge of the tiling area and the usable screen area. |
-| Turn tiling on for new workspaces (`TileByDefault`) | On | If unticked, workspaces you have not used yet start floating until you press `Meta+Y`. Workspaces already in use stay as they are. |
+| Turn tiling on for new workspaces (`TileByDefault`) | On | If unticked, workspaces you have not used yet start floating until you press `Meta+Shift+Y`. Workspaces already in use stay as they are. |
 | Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window classes that should never be tiled. Add part of a title after a colon to float only some of an app's windows. |
 
 The graphical controls allow gaps from 0 to 64 pixels. Changes apply when you click **OK** or leave the settings window.

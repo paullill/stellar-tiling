@@ -920,8 +920,9 @@ function shortcut(name, text, keys, fn) {
     registerShortcut("CosmicTiling" + name, "Cosmic Tiling: " + text, keys, fn);
 }
 
-shortcut("Toggle", "Toggle tiling on this workspace", "Meta+Y", toggleTiling);
-shortcut("Float", "Toggle floating for active window", "Meta+G", toggleFloat);
+// Plasma remembers the key of each name, so a new default only reaches existing installs under a new name.
+shortcut("Toggle", "Toggle tiling for active window", "Meta+Y", toggleFloat);
+shortcut("ToggleWorkspace", "Toggle tiling on this workspace", "Meta+Shift+Y", toggleTiling);
 shortcut("Orientation", "Toggle split orientation", "Meta+O", toggleOrientation);
 
 const KEYS = { left: "Left", right: "Right", up: "Up", down: "Down" };

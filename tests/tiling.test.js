@@ -119,7 +119,7 @@ test("a maximised tile is still maximised after minimising, and not after floati
     k.set("A", "minimized", true);
     k.set("A", "minimized", false);
     assert.deepEqual([k.wins.A.maximizeMode, k.rect("A")], [3, [0, 0, 1200, 600]]);
-    k.press("A", "Float");
+    k.press("A", "Toggle");
     assert.deepEqual([k.wins.A.maximizeMode, k.rect("A")], [0, [10, 10, 300, 200]]);
 });
 
@@ -213,7 +213,7 @@ test("Plasma's Meta+arrows move a tile instead of covering the others", () => {
     same(k, { C: [0, 0, 1200, 300], A: [0, 300, 600, 300], B: [600, 300, 600, 300] });
     k.snap("C", "down");
     same(k, { A: [0, 0, 400, 600], C: [400, 0, 400, 600], B: [800, 0, 400, 600] });
-    k.press("C", "Float");
+    k.press("C", "Toggle");
     k.snap("C", "left"); // floating windows snap as usual
     assert.deepEqual(k.rect("C"), [0, 0, 600, 600]);
 });
@@ -255,11 +255,11 @@ test("shortcuts leave fullscreen windows and untiled workspaces alone", () => {
     const k = stack();
     k.wins.C.frameGeometry = { x: 0, y: 0, width: 1200, height: 600 };
     k.set("C", "fullScreen", true);
-    k.press("C", "Float", "Orientation", "MoveLeft");
+    k.press("C", "Toggle", "Orientation", "MoveLeft");
     same(k, Object.assign({}, STACK, { C: [0, 0, 1200, 600] }));
     k.set("C", "fullScreen", false);
     same(k, STACK);
-    k.press("C", "Toggle", "Float", "Toggle");
+    k.press("C", "ToggleWorkspace", "Toggle", "ToggleWorkspace");
     assert.notDeepEqual(k.rect("C"), [10, 10, 300, 200]); // tiled, not floating
 });
 
@@ -368,7 +368,7 @@ test("the dragged window has its floating size where it can't be tiled", () => {
     assert.deepEqual(k.rect("B").slice(2), [1200, 300]);
     g.over(1800, 300); // an empty monitor: it would fill it
     assert.deepEqual(k.rect("B").slice(2), [1200, 600]);
-    k.press("B", "Toggle"); // now nothing is tiled there
+    k.press("B", "ToggleWorkspace"); // now nothing is tiled there
     g.over(1900, 300);
     assert.deepEqual(k.rect("B").slice(2), [300, 200]);
     g.over(300, 100);
@@ -381,11 +381,11 @@ test("a window dragged in from an untiled monitor remembers its floating size", 
     const k = start({ screens: 2 });
     k.open("A");
     k.workspace.activeScreen = k.workspace.screens[1];
-    k.press("A", "Toggle");
+    k.press("A", "ToggleWorkspace");
     k.open("B"); // floats, 300x200
     k.drag("B", 900, 300);
     assert.deepEqual(k.rect("B"), [600, 0, 600, 600]);
-    k.press("B", "Float");
+    k.press("B", "Toggle");
     assert.deepEqual(k.rect("B").slice(2), [300, 200]);
 });
 
@@ -419,13 +419,13 @@ test("KWin's own edge snapping pauses while a tile is dragged", () => {
     k.grab("C", 300, 300);
     k.close("C");
     assert.deepEqual(snapping(), [true, false]);
-    k.press("A", "Float");
+    k.press("A", "Toggle");
     k.grab("A", 300, 300);
     assert.deepEqual(snapping(), [true, false]); // floating windows still snap
     const m = start({ screens: 2 });
     m.open("A", "B");
     m.workspace.activeScreen = m.workspace.screens[1];
-    m.press("A", "Toggle");
+    m.press("A", "ToggleWorkspace");
     m.grab("B", 1800, 300); // over an untiled monitor
     assert.equal(m.options.electricBorderTiling, false);
 });
@@ -475,7 +475,7 @@ test("the cursor also decides on a monitor without tiling", () => {
     const k = start({ screens: 2 });
     k.open("A", "B");
     k.workspace.activeScreen = k.workspace.screens[1];
-    k.press("A", "Toggle");
+    k.press("A", "ToggleWorkspace");
     k.grab("B", 1210, 300, 590).drop(); // grabbed at its right end, so its centre is on the first monitor
     assert.equal(k.wins.B.output.name, "S1");
     assert.deepEqual(k.rect("B").slice(2), [300, 200]);
@@ -486,7 +486,7 @@ test("a drop beats the window's old place on that monitor", () => {
     const k = start({ screens: 2 });
     k.open("A", "B", "C");
     k.workspace.activeScreen = k.workspace.screens[1];
-    k.press("A", "Toggle"); // second monitor floats
+    k.press("A", "ToggleWorkspace"); // second monitor floats
     k.drag("A", 1500, 300);
     same(k, { A: [1498, 298, 300, 200], B: [0, 0, 1200, 300], C: [0, 300, 1200, 300] });
     k.drag("A", 1195, 450);
@@ -495,7 +495,7 @@ test("a drop beats the window's old place on that monitor", () => {
 
 test("a floating window is not tiled by dragging it", () => {
     const k = stack();
-    k.press("C", "Float");
+    k.press("C", "Toggle");
     const g = k.grab("C", 300, 300);
     assert.deepEqual(others(k, "C"), { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
     g.drop();
@@ -503,7 +503,7 @@ test("a floating window is not tiled by dragging it", () => {
 });
 
 test("floating a window or turning tiling off while dragging it", () => {
-    for (const name of ["Float", "Toggle"]) {
+    for (const name of ["Toggle", "ToggleWorkspace"]) {
         const k = start();
         k.open("A", "B");
         const g = k.grab("B", 300, 300);
@@ -568,16 +568,16 @@ test("a minimised window whose neighbours are gone is still tiled", () => {
 
 test("floating a window and tiling it again keeps its place", () => {
     const k = stack();
-    k.press("B", "Float");
+    k.press("B", "Toggle");
     assert.deepEqual(k.rect("B"), [10, 10, 300, 200]);
-    k.press("B", "Float");
+    k.press("B", "Toggle");
     same(k, STACK);
 });
 
 test("floating a window keeps it on its current monitor", () => {
     const k = start({ screens: 2 });
     k.open("A");
-    k.press("A", "MoveRight", "Float");
+    k.press("A", "MoveRight", "Toggle");
     assert.deepEqual(k.rect("A"), [1200, 0, 300, 200]);
 });
 
@@ -586,11 +586,11 @@ test("floating windows stay above tiles", () => {
     k.open("A", "calc");
     const above = () => Object.values(k.wins).filter(w => w.keepAbove).map(w => w.internalId);
     assert.deepEqual(above(), ["calc"]);
-    k.press("A", "Float");
+    k.press("A", "Toggle");
     assert.deepEqual(above(), ["A", "calc"]);
-    k.press("A", "Float");
+    k.press("A", "Toggle");
     assert.deepEqual(above(), ["calc"]);
-    k.press("A", "Toggle"); // nothing to stay above
+    k.press("A", "ToggleWorkspace"); // nothing to stay above
     assert.deepEqual(above(), []);
 });
 
@@ -640,7 +640,7 @@ test("a window on all desktops is only kept above on tiled ones", () => {
         k.workspace.currentDesktopChanged.emit();
     };
     show(k.desktop2);
-    k.press("A", "Toggle"); // turns tiling off there
+    k.press("A", "ToggleWorkspace"); // turns tiling off there
     assert.equal(k.wins.music.keepAbove, false);
     show(k.workspace.desktops[0]);
     assert.equal(k.wins.music.keepAbove, true);
@@ -668,7 +668,7 @@ test("windows that leave tiling get their floating size back", () => {
 
     k = stack();
     k.set("C", "minimized", true);
-    k.press("A", "Toggle");
+    k.press("A", "ToggleWorkspace");
     k.set("C", "minimized", false);
     assert.deepEqual(k.rect("C").slice(2), float);
 
@@ -676,7 +676,7 @@ test("windows that leave tiling get their floating size back", () => {
         k = start({ screens: 2 });
         k.open("A", "B");
         k.workspace.activeScreen = k.workspace.screens[1];
-        k.press("A", "Toggle"); // the second monitor floats
+        k.press("A", "ToggleWorkspace"); // the second monitor floats
         leave(k);
         assert.equal(k.wins.B.output.name, "S1");
         assert.deepEqual(k.rect("B").slice(2), float);
@@ -714,9 +714,9 @@ test("fullscreen keeps the tile reserved", () => {
 
 test("turning tiling off and on again tiles every window", () => {
     const k = stack();
-    k.press("A", "Toggle");
+    k.press("A", "ToggleWorkspace");
     assert.deepEqual(k.rect("A"), [10, 10, 300, 200]);
-    k.press("A", "Toggle");
+    k.press("A", "ToggleWorkspace");
     const area = Object.values(k.layout()).reduce((n, r) => n + r[2] * r[3], 0);
     assert.equal(area, 1200 * 600);
 });
