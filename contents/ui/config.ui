@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>CosmicTilingConfig</class>
- <widget class="QWidget" name="CosmicTilingConfig">
+ <class>StellarTilingConfig</class>
+ <widget class="QWidget" name="StellarTilingConfig">
   <layout class="QFormLayout" name="formLayout">
    <item row="0" column="0">
     <widget class="QLabel" name="innerGapLabel">

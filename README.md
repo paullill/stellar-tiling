@@ -1,10 +1,10 @@
-# Cosmic-style Tiling
+# Stellar Tiling
 
 A COSMIC-inspired automatic tiling script for **KDE Plasma 6 / KWin 6**. New windows tile themselves, and you put them in the order you want by keyboard or by dragging, following the same rules as COSMIC. Tiling is controlled separately on each virtual-desktop-and-monitor workspace.
 
 The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KDE without replacing KWin or installing a separate window manager.
 
-> This is a fork of [cyb3rl00m/cosmic-style-tiling](https://github.com/cyb3rl00m/cosmic-style-tiling) that replaces its two-way splits with COSMIC's rows, columns and window ordering.
+> Stellar Tiling is based on [Cosmic-style Tiling](https://github.com/cyb3rl00m/cosmic-style-tiling) by cyb3rl00m. It replaces the two-way splits with COSMIC's rows, columns and window ordering, and installs separately.
 >
 > This is an independent community project inspired by the tiling workflow in the COSMIC desktop. It is not affiliated with or endorsed by System76 or the COSMIC project.
 
@@ -38,8 +38,8 @@ There are no additional application-level runtime dependencies. For command-line
 ### Install from a Git clone
 
 ```bash
-git clone https://github.com/paullill/cosmic-style-tiling.git
-cd cosmic-style-tiling
+git clone https://github.com/paullill/stellar-tiling.git
+cd stellar-tiling
 kpackagetool6 --type=KWin/Script --install .
 ```
 
@@ -47,7 +47,7 @@ Then enable the script:
 
 1. Open **System Settings**.
 2. Go to **Window Management → KWin Scripts**.
-3. Find **Cosmic-style Tiling** and enable its checkbox.
+3. Find **Stellar Tiling** and enable its checkbox.
 4. Click **Apply**.
 
 The script is installed for your user account. KWin script packages are stored under `~/.local/share/kwin/scripts/`.
@@ -67,7 +67,7 @@ KWin keeps running the old version until the script is reloaded. In **System Set
 Disable the script in **System Settings → Window Management → KWin Scripts**, then run:
 
 ```bash
-kpackagetool6 --type=KWin/Script --remove cosmicstyletiling
+kpackagetool6 --type=KWin/Script --remove stellartiling
 ```
 
 ### Optional: use COSMIC's shortcuts
@@ -79,8 +79,8 @@ Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Met
 
 | Shortcut | Plasma's action | Reassign to |
 | --- | --- | --- |
-| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Cosmic Tiling: Focus window left / right / up / down |
-| `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Cosmic Tiling: Move window left / right |
+| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Stellar Tiling: Focus window left / right / up / down |
+| `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Stellar Tiling: Move window left / right |
 
 ## How to use
 
@@ -129,7 +129,7 @@ Dropping on another monitor works the same way; the one under the cursor counts.
 
 ## Configuration
 
-Open **System Settings → Window Management → KWin Scripts**, select **Cosmic-style Tiling**, and open its configuration button.
+Open **System Settings → Window Management → KWin Scripts**, select **Stellar Tiling**, and open its configuration button.
 
 | Setting | Default | Description |
 | --- | ---: | --- |
@@ -166,7 +166,7 @@ The script deliberately leaves several window types floating, including dialogs,
 ## Repository layout
 
 ```text
-cosmic-style-tiling/
+stellar-tiling/
 ├── LICENSE
 ├── README.md
 ├── metadata.json

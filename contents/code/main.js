@@ -1,5 +1,5 @@
 /*
- * Cosmic-style Tiling — a KWin script for KDE Plasma 6 that mimics
+ * Stellar Tiling — a KWin script for KDE Plasma 6 that mimics
  * COSMIC's auto-tiling (nested rows and columns, per-workspace toggle).
  *
  * Copyright (C) paullill
@@ -921,7 +921,7 @@ on(options, "configChanged", () => {
 });
 
 function shortcut(name, text, keys, fn) {
-    registerShortcut("CosmicTiling" + name, "Cosmic Tiling: " + text, keys, fn);
+    registerShortcut("StellarTiling" + name, "Stellar Tiling: " + text, keys, fn);
 }
 
 // Plasma remembers the key of each name, so a new default only reaches existing installs under a new name.

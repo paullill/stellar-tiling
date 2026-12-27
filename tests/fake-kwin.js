@@ -43,7 +43,7 @@ function start(opts = {}) {
     const script = vm.runInNewContext(SOURCE + "\n;({ start })", {});
     const stop = script.start(workspace, options, {
         readConfig: (k, d) => (k in config ? config[k] : d),
-        registerShortcut: (name, text, keys, fn) => { shortcuts[name.replace("CosmicTiling", "")] = fn; },
+        registerShortcut: (name, text, keys, fn) => { shortcuts[name.replace("StellarTiling", "")] = fn; },
         callDBus: (...call) => {
             if (call.join(" ") !== "org.kde.KWin /KWin org.kde.KWin reconfigure") return;
             Object.assign(config, saved);
