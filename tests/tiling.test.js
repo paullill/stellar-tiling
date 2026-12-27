@@ -65,6 +65,73 @@ test("changed settings apply when the settings window is left", () => {
     same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
 });
 
+test("resizing moves both sides of the boundary while dragging", () => {
+    const k = columns();
+    const e = k.holdEdge("A");
+    e.to({ width: 500 });
+    assert.deepEqual([k.rect("B"), k.rect("C")], [[500, 0, 300, 600], [800, 0, 400, 600]]);
+    e.to({ width: 300 });
+    assert.deepEqual([k.rect("B"), k.rect("C")], [[300, 0, 500, 600], [800, 0, 400, 600]]);
+    e.drop();
+    same(k, { A: [0, 0, 300, 600], B: [300, 0, 500, 600], C: [800, 0, 400, 600] });
+});
+
+test("Esc while resizing puts the boundary back", () => {
+    const k = columns();
+    const e = k.holdEdge("A");
+    e.to({ width: 500 });
+    e.cancel();
+    same(k, ROW);
+});
+
+test("tiles make room for a panel", () => {
+    const k = start();
+    k.open("A", "B");
+    k.setPanel(100);
+    same(k, { A: [0, 0, 600, 500], B: [600, 0, 600, 500] });
+    k.setPanel(200);
+    same(k, { A: [0, 0, 600, 400], B: [600, 0, 600, 400] });
+    k.setPanel(0);
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
+});
+
+test("a maximised tile stays maximised until a window joins or it is moved", () => {
+    const k = columns();
+    const full = [0, 0, 1200, 600];
+    k.wins.A.setMaximize(true, true);
+    k.close("C");
+    assert.deepEqual(k.rect("A"), full);
+    k.wins.A.setMaximize(false, false); // back to its tile
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
+    k.wins.A.setMaximize(true, true);
+    k.focus("B");
+    k.open("D");
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 300], D: [600, 300, 600, 300] });
+    k.wins.A.setMaximize(true, true);
+    k.press("A", "MoveRight");
+    assert.equal(k.wins.A.maximizeMode, 0);
+});
+
+test("a monitor that comes back gets its layout back", () => {
+    const k = start({ screens: 2 });
+    k.open("A");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.open("B", "C", "D", "E");
+    k.resize("B", { width: 800 });
+    const before = k.layout();
+    k.workspace.activeScreen = k.workspace.screens[0];
+    const replug = k.unplug();
+    const area = () => Object.values(k.layout()).reduce((n, r) => n + r[2] * r[3], 0);
+    assert.equal(area(), 1200 * 600); // all on the first one
+    replug();
+    same(k, before);
+    const again = k.unplug();
+    k.close("D");
+    again();
+    assert.equal(area(), 2 * 1200 * 600); // no hole where D was
+    assert.deepEqual([k.rect("A"), k.rect("B")], [before.A, before.B]);
+});
+
 // ───────── keyboard moves
 
 test("a stacked window moves out into its own column, then along the row", () => {
@@ -153,6 +220,34 @@ test("the orientation shortcut turns a whole row into a column", () => {
     const k = columns();
     k.press("B", "Orientation");
     same(k, { A: [0, 0, 1200, 200], B: [0, 200, 1200, 200], C: [0, 400, 1200, 200] });
+});
+
+test("with separate desktops per monitor, windows go to the desktop that is showing", () => {
+    const k = start({ screens: 2 });
+    const [one, two] = k.workspace.screens;
+    k.open("A", "B");
+    k.workspace.activeScreen = two;
+    k.open("C"); // on the second monitor's first desktop
+    k.desktopOn.set(two, k.desktop2);
+    k.press("B", "MoveRight");
+    assert.deepEqual([k.rect("A"), k.rect("B"), k.rect("C")], [[0, 0, 1200, 600], [1200, 0, 1200, 600], [1200, 0, 1200, 600]]);
+    k.workspace.activeScreen = one;
+    k.drag("A", 2300, 300);
+    assert.deepEqual([k.rect("A"), k.rect("B"), k.rect("C")], [[1800, 0, 600, 600], [1200, 0, 600, 600], [1200, 0, 1200, 600]]);
+    k.press("A", "FocusLeft");
+    assert.equal(k.workspace.activeWindow, k.wins.B); // not C, which can't be seen
+});
+
+test("shortcuts leave fullscreen windows and untiled workspaces alone", () => {
+    const k = stack();
+    k.wins.C.frameGeometry = { x: 0, y: 0, width: 1200, height: 600 };
+    k.set("C", "fullScreen", true);
+    k.press("C", "Float", "Orientation", "MoveLeft");
+    same(k, Object.assign({}, STACK, { C: [0, 0, 1200, 600] }));
+    k.set("C", "fullScreen", false);
+    same(k, STACK);
+    k.press("C", "Toggle", "Float", "Toggle");
+    assert.notDeepEqual(k.rect("C"), [10, 10, 300, 200]); // tiled, not floating
 });
 
 // ───────── drag and drop
@@ -252,7 +347,7 @@ test("the preview follows the cursor and goes back when there is nothing to do",
     same(k, STACK);
 });
 
-test("the dragged window goes back to its size where it can't be tiled", () => {
+test("the dragged window has its floating size where it can't be tiled", () => {
     const k = start({ screens: 2 });
     k.open("A", "B");
     k.workspace.activeScreen = k.workspace.screens[1];
@@ -262,11 +357,11 @@ test("the dragged window goes back to its size where it can't be tiled", () => {
     assert.deepEqual(k.rect("B").slice(2), [1200, 600]);
     k.press("B", "Toggle"); // now nothing is tiled there
     g.over(1900, 300);
-    assert.deepEqual(k.rect("B").slice(2), [600, 600]);
+    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
     g.over(300, 100);
     g.sweep(1900, 300); // let go before the preview catches up
     g.drop();
-    assert.deepEqual(k.rect("B").slice(2), [600, 600]);
+    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
 });
 
 test("a window dragged in from an untiled monitor remembers its floating size", () => {
@@ -348,13 +443,24 @@ test("the cursor decides which monitor a window is dropped on", () => {
     assert.deepEqual([k.rect("D"), k.rect("A")], [[0, 0, 600, 600], [600, 0, 600, 600]]);
 });
 
+test("the cursor also decides on a monitor without tiling", () => {
+    const k = start({ screens: 2 });
+    k.open("A", "B");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.press("A", "Toggle");
+    k.grab("B", 1210, 300, 590).drop(); // grabbed at its right end, so its centre is on the first monitor
+    assert.equal(k.wins.B.output.name, "S1");
+    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
+    assert.deepEqual(k.rect("A"), [0, 0, 1200, 600]);
+});
+
 test("a drop beats the window's old place on that monitor", () => {
     const k = start({ screens: 2 });
     k.open("A", "B", "C");
     k.workspace.activeScreen = k.workspace.screens[1];
     k.press("A", "Toggle"); // second monitor floats
     k.drag("A", 1500, 300);
-    same(k, { A: [1495, 295, 600, 600], B: [0, 0, 1200, 300], C: [0, 300, 1200, 300] });
+    same(k, { A: [1498, 298, 300, 200], B: [0, 0, 1200, 300], C: [0, 300, 1200, 300] });
     k.drag("A", 1195, 450);
     same(k, { A: [600, 0, 600, 600], B: [0, 0, 600, 300], C: [0, 300, 600, 300] });
 });
@@ -375,7 +481,7 @@ test("floating a window or turning tiling off while dragging it", () => {
         const g = k.grab("B", 300, 300);
         k.press("B", name);
         g.drop();
-        assert.deepEqual(k.rect("B"), [295, 295, 600, 600], name); // stays where it was let go
+        assert.deepEqual(k.rect("B"), [298, 298, 300, 200], name); // stays where it was let go
     }
 });
 
@@ -445,6 +551,59 @@ test("floating a window keeps it on its current monitor", () => {
     k.open("A");
     k.press("A", "MoveRight", "Float");
     assert.deepEqual(k.rect("A"), [1200, 0, 300, 200]);
+});
+
+test("floating windows stay above tiles", () => {
+    const k = start({ config: { FloatClasses: "calc" } });
+    k.open("A", "calc");
+    const above = () => Object.values(k.wins).filter(w => w.keepAbove).map(w => w.internalId);
+    assert.deepEqual(above(), ["calc"]);
+    k.press("A", "Float");
+    assert.deepEqual(above(), ["A", "calc"]);
+    k.press("A", "Float");
+    assert.deepEqual(above(), ["calc"]);
+    k.press("A", "Toggle"); // nothing to stay above
+    assert.deepEqual(above(), []);
+});
+
+test("windows that leave tiling get their floating size back", () => {
+    const float = [300, 200];
+    let k = stack();
+    k.wins.C.onAllDesktops = true;
+    k.wins.C.desktopsChanged.emit();
+    assert.deepEqual(k.rect("C").slice(2), float);
+
+    k = stack();
+    k.set("C", "minimized", true);
+    k.press("A", "Toggle");
+    k.set("C", "minimized", false);
+    assert.deepEqual(k.rect("C").slice(2), float);
+
+    for (const leave of [k => k.press("B", "MoveRight"), k => k.drag("B", 1800, 300)]) {
+        k = start({ screens: 2 });
+        k.open("A", "B");
+        k.workspace.activeScreen = k.workspace.screens[1];
+        k.press("A", "Toggle"); // the second monitor floats
+        leave(k);
+        assert.equal(k.wins.B.output.name, "S1");
+        assert.deepEqual(k.rect("B").slice(2), float);
+    }
+});
+
+test("apps and single windows can be set to float, also while running", () => {
+    const k = start({ config: { FloatClasses: "calc, mail:Compose" } });
+    k.open("A", "calc", "mail");
+    assert.deepEqual(k.rect("calc").slice(2), [300, 200]);
+    assert.deepEqual(k.rect("mail"), [600, 0, 600, 600]);
+    k.wins.mail.caption = "Compose: hello";
+    k.set("mail", "minimized", true);
+    k.set("mail", "minimized", false);
+    assert.deepEqual(k.rect("mail").slice(2), [300, 200]);
+    k.saved.FloatClasses = "";
+    k.open("systemsettings");
+    k.close("systemsettings");
+    k.focus("A");
+    assert.equal(Object.values(k.layout()).reduce((n, r) => n + r[2] * r[3], 0), 1200 * 600);
 });
 
 test("fullscreen keeps the tile reserved", () => {
