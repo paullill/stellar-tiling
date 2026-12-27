@@ -59,7 +59,7 @@ From the repository directory, run:
 kpackagetool6 --type=KWin/Script --upgrade .
 ```
 
-If the updated code does not become active immediately, disable and re-enable the script in **System Settings → Window Management → KWin Scripts**, or log out and back in.
+KWin keeps running the old version until the script is reloaded. In **System Settings → Window Management → KWin Scripts**, disable it and click **Apply**, then enable it and click **Apply** again. Logging out and back in also works.
 
 ### Uninstall
 
