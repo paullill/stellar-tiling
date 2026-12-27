@@ -46,14 +46,14 @@ function start(opts = {}) {
         for (const id of ids) {
             const w = {
                 internalId: id, normalWindow: true, resizeable: true, moveable: true, maximizable: true,
-                desktops: [desktop], output: workspace.activeScreen, resourceClass: id, tile: null, resize: false,
+                desktops: [desktop], output: workspace.activeScreen, resourceClass: id, tile: null, move: false, resize: false,
                 minimized: false, fullScreen: false,
                 frameGeometry: { x: 10, y: 10, width: 300, height: 200 },
                 setMaximize: () => {},
                 moveTo(out) { if (w.output !== out) { w.output = out; w.outputChanged.emit(); } }
             };
             for (const s of ["minimizedChanged", "fullScreenChanged", "desktopsChanged", "outputChanged",
-                "interactiveMoveResizeStarted", "interactiveMoveResizeStepped", "interactiveMoveResizeFinished"]) w[s] = signal();
+                "frameGeometryAboutToChange", "interactiveMoveResizeStarted", "interactiveMoveResizeStepped", "interactiveMoveResizeFinished"]) w[s] = signal();
             wins[id] = w;
             focus(id);
             workspace.windowAdded.emit(w);
@@ -63,15 +63,21 @@ function start(opts = {}) {
     function set(id, prop, value) { wins[id][prop] = value; wins[id][prop + "Changed"].emit(); }
     function press(id, ...names) { focus(id); names.forEach(n => shortcuts[n]()); }
 
-    // Grab a window `dx` from its left side and hold it with the cursor at (x, y).
-    // On release KWin gives the window to the monitor its centre is on.
+    // Grab a window `dx` from its left side and hold it with the cursor at (x, y). If it changes size
+    // meanwhile, KWin keeps the cursor at the same relative place in it.
     function grab(id, x, y, dx = 5) {
         const w = wins[id], start = w.frameGeometry;
+        w.move = true;
         w.interactiveMoveResizeStarted.emit();
         const held = {
             sweep(x, y) { // without stopping there
+                const g = w.frameGeometry;
                 workspace.cursorPos = { x, y };
-                w.frameGeometry = Object.assign({}, start, { x: x - dx, y: y - 5 });
+                w.frameGeometryAboutToChange.emit();
+                w.frameGeometry = {
+                    x: Math.round(x - dx / start.width * g.width), y: Math.round(y - 5 / start.height * g.height),
+                    width: g.width, height: g.height
+                };
                 w.interactiveMoveResizeStepped.emit(w.frameGeometry);
             },
             over(x, y) {
@@ -80,12 +86,19 @@ function start(opts = {}) {
                 timers.clear();
                 due.forEach(t => t.timeout.emit());
             },
-            drop() {
+            drop() { // KWin gives the window to the monitor its centre is on
                 const g = w.frameGeometry, centre = { x: g.x + g.width / 2, y: 300 };
+                w.move = false;
                 w.moveTo(screens.find(s => inside(s.geometry, centre)) || w.output);
                 w.interactiveMoveResizeFinished.emit();
             },
-            cancel() { w.frameGeometry = start; w.interactiveMoveResizeFinished.emit(); }
+            cancel() { // KWin asks for the old geometry, but a resize only happens once the app has redrawn
+                const g = w.frameGeometry;
+                w.move = false;
+                w.frameGeometryAboutToChange.emit();
+                w.interactiveMoveResizeFinished.emit();
+                if (w.frameGeometry === g) w.frameGeometry = start;
+            }
         };
         held.over(x, y);
         return held;

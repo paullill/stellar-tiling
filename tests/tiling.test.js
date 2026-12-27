@@ -191,10 +191,11 @@ test("while dragging, the other windows already make room", () => {
     for (const [x, y] of [[300, 300], [100, 300], [300, 595], [1195, 450], [5, 300], [900, 5], [595, 300], [900, 100]]) {
         const k = stack();
         const g = k.grab("C", x, y);
-        const during = others(k, "C");
-        assert.deepEqual(k.rect("C"), [x - 5, y - 5, 600, 300]); // stays in the user's hand
+        const during = others(k, "C"), [left, top, width, height] = k.rect("C");
+        assert.ok(x >= left && x < left + width && y >= top && y < top + height); // stays in the user's hand
         g.drop();
         assert.deepEqual(during, others(k, "C"), `at ${x},${y}`);
+        assert.deepEqual([width, height], k.rect("C").slice(2), `at ${x},${y}`); // and has its new size
     }
 });
 
@@ -207,6 +208,43 @@ test("the preview follows the cursor and goes back when there is nothing to do",
     g.over(900, 450); // its own tile
     assert.deepEqual(others(k, "C"), { A: STACK.A, B: STACK.B });
     g.over(300, 100);
+    g.cancel();
+    same(k, STACK);
+});
+
+test("the dragged window goes back to its size where it can't be tiled", () => {
+    const k = start({ screens: 2 });
+    k.open("A", "B");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    const g = k.grab("B", 300, 100);
+    assert.deepEqual(k.rect("B").slice(2), [1200, 300]);
+    g.over(1800, 300); // an empty monitor: it would fill it
+    assert.deepEqual(k.rect("B").slice(2), [1200, 600]);
+    k.press("B", "Toggle"); // now nothing is tiled there
+    g.over(1900, 300);
+    assert.deepEqual(k.rect("B").slice(2), [600, 600]);
+    g.over(300, 100);
+    g.sweep(1900, 300); // let go before the preview catches up
+    g.drop();
+    assert.deepEqual(k.rect("B").slice(2), [600, 600]);
+});
+
+test("a window dragged in from an untiled monitor remembers its floating size", () => {
+    const k = start({ screens: 2 });
+    k.open("A");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.press("A", "Toggle");
+    k.open("B"); // floats, 300x200
+    k.drag("B", 900, 300);
+    assert.deepEqual(k.rect("B"), [600, 0, 600, 600]);
+    k.press("B", "Float");
+    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
+});
+
+test("Esc after the dragged window was resized", () => {
+    const k = stack();
+    const g = k.grab("C", 1195, 450);
+    assert.deepEqual(k.rect("C").slice(2), [400, 600]);
     g.cancel();
     same(k, STACK);
 });

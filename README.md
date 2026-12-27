@@ -116,7 +116,7 @@ Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y`
 
 ### Mouse interaction
 
-Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go:
+Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go, and the window you are holding takes its new size:
 
 - **On a tile's side:** share that tile, on that side.
 - **Close to a tile's side** (within 32 px)**:** go between the two tiles there, or along the whole edge of the screen if there is nothing beyond.

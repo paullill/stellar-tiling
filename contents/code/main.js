@@ -260,13 +260,15 @@ function place(n, r) {
     });
 }
 
+function tilingArea(s) {
+    const a = spaceArea(s), g = CFG.outerGap;
+    return a && { x: a.x + g, y: a.y + g, width: a.width - 2 * g, height: a.height - 2 * g };
+}
+
 function computeRects(s) {
-    if (!s || !s.root) return false;
-    const a = spaceArea(s);
-    if (!a) return false;
-    const g = CFG.outerGap;
-    place(s.root, { x: a.x + g, y: a.y + g, width: a.width - 2 * g, height: a.height - 2 * g });
-    return true;
+    const a = s && s.root && tilingArea(s);
+    if (a) place(s.root, a);
+    return !!a;
 }
 
 function applyGeometry(leaf) {
@@ -415,6 +417,10 @@ function track(w) {
     });
     on(w, "desktopsChanged", () => sync(w));
     on(w, "outputChanged", () => sync(w));
+    on(w, "frameGeometryAboutToChange", () => {
+        // Esc: KWin puts the window back after it has stopped moving it, but before saying so.
+        if (dragged === info && !w.move) info.drag.cancelled = true;
+    });
     on(w, "interactiveMoveResizeStarted", () => dragStart(info));
     on(w, "interactiveMoveResizeStepped", () => dragStep(info));
     on(w, "interactiveMoveResizeFinished", () => dragEnd(info));
@@ -501,8 +507,10 @@ function applyDrop(s, leaf, drop) {
 
 // Move the windows of a space to where they would be after a drop (or, without one, after
 // `leaf` has left), by trying it on a copy of the tree. The space itself doesn't change.
+// Returns where the dropped window would be.
 function layoutPreview(s, leaf, drop) {
-    if (!computeRects(s)) return;
+    const area = tilingArea(s);
+    if (!area) return null;
     const copies = new Map();
     const copy = (n, parent) => {
         const c = Object.assign({}, n, { parent: parent });
@@ -513,17 +521,32 @@ function layoutPreview(s, leaf, drop) {
         }
         return c;
     };
-    const trial = { root: copy(s.root, null) };
+    const trial = { root: s.root && copy(s.root, null) };
     const moved = leaf ? copies.get(leaf) : { type: "leaf", id: null, parent: null, rect: null };
     if (drop) {
         applyDrop(trial, moved, Object.assign({}, drop,
             { swap: copies.get(drop.swap), split: copies.get(drop.split), group: copies.get(drop.group) }));
-    } else {
+    } else if (leaf) {
         detach(trial, moved);
-        if (!trial.root) return;
+    } else {
+        trial.root = moved; // the first window in an empty space
     }
-    place(trial.root, s.root.rect);
+    if (trial.root) place(trial.root, area);
     for (const l of leaves(trial.root)) applyGeometry(l);
+    return moved.rect;
+}
+
+// Give the dragged window a new size, with the cursor at the same relative place in it.
+function resizeDragged(size) {
+    const w = dragged.win, g = w.frameGeometry, p = workspace.cursorPos;
+    if (g.width === size.width && g.height === size.height) return;
+    dragged.drag.resized = true;
+    w.frameGeometry = {
+        x: Math.round(p.x - (p.x - g.x) / g.width * size.width),
+        y: Math.round(p.y - (p.y - g.y) / g.height * size.height),
+        width: size.width,
+        height: size.height
+    };
 }
 
 // Where a dragged window would go if it were dropped now: a tiled space and what to do there.
@@ -556,9 +579,15 @@ function showPreview() {
     if (drag.previewed && drag.previewed !== away) layout(drag.previewed);
     drag.previewed = away;
 
-    if (home && (away || target.drop)) layoutPreview(home, dragged.leaf, away ? null : target.drop);
-    else if (home) layout(home);
-    if (away && target.drop) layoutPreview(away, null, target.drop);
+    let size = drag.start; // where it can't be tiled
+    if (home && away) layoutPreview(home, dragged.leaf, null);
+    else if (home && target.drop) size = layoutPreview(home, dragged.leaf, target.drop);
+    else if (home) {
+        layout(home);
+        if (target.space) size = dragged.leaf.rect;
+    }
+    if (away) size = layoutPreview(away, null, target.drop);
+    resizeDragged(size);
 }
 
 function dragStart(info) {
@@ -567,6 +596,8 @@ function dragStart(info) {
         resize: info.win.resize,
         target: { space: null, drop: null },
         previewed: null, // the other space that is showing a preview
+        resized: false,
+        cancelled: false,
         snap: [options.electricBorderTiling, options.electricBorderMaximize]
     };
     if (!info.drag.resize) dragged = info;
@@ -598,20 +629,20 @@ function dragEnd(info) {
     const w = info.win, drag = info.drag;
     if (!drag) return;
     const s = info.leaf ? spaces.get(info.key) : null;
-    const g = rect(w.frameGeometry);
 
     if (drag.resize) {
         info.drag = null;
-        if (s) resizeFromGeometry(s, info.leaf, drag.start, g);
+        if (s) resizeFromGeometry(s, info.leaf, drag.start, rect(w.frameGeometry));
     } else {
-        const moved = g.x !== drag.start.x || g.y !== drag.start.y; // not cancelled with Esc
-        const target = moved ? dropTarget(info) : { space: null };
+        const target = drag.cancelled || !drag.target.space ? { space: null } : dropTarget(info);
+        if (!target.space && drag.resized && !drag.cancelled) resizeDragged(drag.start);
         endDrag(target.space);
         if (target.space) {
             if (target.space === s) {
                 if (target.drop) applyDrop(s, info.leaf, target.drop);
                 layout(s);
             } else {
+                if (!info.floatGeom) info.floatGeom = drag.start; // not the size it had in the preview
                 sync(w, { space: target.space, drop: target.drop });
             }
             // KWin goes by the window's centre, but the preview follows the cursor.
