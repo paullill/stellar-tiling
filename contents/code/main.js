@@ -1,6 +1,6 @@
 /*
  * Cosmic-style Tiling — a KWin script for KDE Plasma 6 that mimics
- * COSMIC's auto-tiling (binary space partitioning, per-workspace toggle).
+ * COSMIC's auto-tiling (nested rows and columns, per-workspace toggle).
  *
  * Author: cyb3rl00m
  * License: GPL-3.0-or-later
@@ -57,15 +57,17 @@ function osd(text, icon) {
 // ───────────────────────── state ─────────────────────────
 //
 // A "space" is one virtual desktop on one monitor (like a COSMIC workspace).
-// Each space has its own on/off tiling state and its own BSP tree.
+// Each space has its own on/off tiling state and its own tree.
 //
 // Tree nodes:
 //   leaf:  { type: "leaf",  id, parent, rect }
-//   split: { type: "split", horizontal, ratio, children: [a, b], parent, rect }
-//   horizontal = children side by side; ratio = share of the first child.
+//   group: { type: "group", horizontal, children: [...], shares: [...], parent, rect }
+//   horizontal = a row (children side by side), otherwise a column.
+//   shares = each child's part of the group's length; they add up to 1.
 
 const spaces = new Map();   // key -> space
 const infos = new Map();    // window id -> info
+let dragged = null;         // info of the window being moved right now
 
 function spaceKey(desktop, output) { return desktop.id + "|" + output.name; }
 
@@ -126,7 +128,7 @@ function leaves(n, acc) {
     acc = acc || [];
     if (!n) return acc;
     if (n.type === "leaf") acc.push(n);
-    else { leaves(n.children[0], acc); leaves(n.children[1], acc); }
+    else for (const c of n.children) leaves(c, acc);
     return acc;
 }
 
@@ -146,31 +148,54 @@ function replaceNode(s, oldNode, newNode) {
     else p.children[p.children.indexOf(oldNode)] = newNode;
 }
 
-// Split `target` and put a new leaf for `id` next to it.
-// Like COSMIC, the split follows the target's longer side unless told otherwise.
-function insertLeaf(s, id, target, horizontal, before) {
-    const leaf = { type: "leaf", id: id, parent: null, rect: null };
-    if (!s.root) { s.root = leaf; return leaf; }
-    if (!target) target = largest(leaves(s.root));
-    if (horizontal === undefined) {
-        const r = target.rect;
-        horizontal = !r || r.width >= r.height;
-    }
-    const split = { type: "split", horizontal: horizontal, ratio: 0.5, children: null, parent: null, rect: null };
-    replaceNode(s, target, split);
-    split.children = before ? [leaf, target] : [target, leaf];
-    target.parent = split;
-    leaf.parent = split;
-    return leaf;
+// Add `node` to a group. By default it gets an equal part; the others shrink to make room.
+function insertAt(group, idx, node, share) {
+    if (share === undefined) share = 1 / (group.children.length + 1);
+    group.shares = group.shares.map(x => x * (1 - share));
+    group.shares.splice(idx, 0, share);
+    group.children.splice(idx, 0, node);
+    node.parent = group;
 }
 
-// Remove a leaf; its sibling takes over the parent's space.
-function removeLeaf(s, leaf) {
-    const p = leaf.parent;
-    leaf.parent = null;
-    if (!p) { if (s.root === leaf) s.root = null; return; }
-    const sib = p.children[0] === leaf ? p.children[1] : p.children[0];
-    replaceNode(s, p, sib);
+// Take a node out of the tree. Its group fills the space, or dissolves if only one child is left.
+function detach(s, node) {
+    const p = node.parent;
+    node.parent = null;
+    if (!p) { if (s.root === node) s.root = null; return; }
+    const i = p.children.indexOf(node);
+    const share = p.shares[i];
+    p.children.splice(i, 1);
+    p.shares.splice(i, 1);
+    p.shares = p.shares.map(x => x / (1 - share));
+    if (p.children.length === 1) {
+        replaceNode(s, p, p.children[0]);
+        p.parent = null;
+    }
+}
+
+// Replace `target` with a new half/half group of `target` and `node`.
+function wrap(s, target, node, horizontal, before) {
+    const group = { type: "group", horizontal: horizontal, children: [target], shares: [1], parent: null, rect: null };
+    replaceNode(s, target, group);
+    target.parent = group;
+    insertAt(group, before ? 0 : 1, node);
+}
+
+// Move a leaf to where `insert` puts it. A hole keeps its old spot until then,
+// so nothing `insert` refers to shifts or dissolves under it.
+function relocate(s, leaf, insert) {
+    const hole = { type: "leaf", id: null, parent: null, rect: null };
+    replaceNode(s, leaf, hole);
+    insert();
+    detach(s, hole);
+}
+
+// Tile a new window by splitting `target` along its longer side.
+function insertLeaf(s, id, target) {
+    const leaf = { type: "leaf", id: id, parent: null, rect: null };
+    if (!target) s.root = leaf;
+    else wrap(s, target, leaf, !target.rect || target.rect.width > target.rect.height, false);
+    return leaf;
 }
 
 function swapLeaves(a, b) {
@@ -180,23 +205,58 @@ function swapLeaves(a, b) {
     if (ib) ib.leaf = a;
 }
 
+function isRow(dir) { return dir === "left" || dir === "right"; }
+function isBackward(dir) { return dir === "left" || dir === "up"; }
+
+// Move a leaf one step, following COSMIC's rules. Returns false if there is nowhere to go.
+function moveLeaf(s, leaf, dir) {
+    const horizontal = isRow(dir), back = isBackward(dir);
+    for (let n = leaf; n.parent; n = n.parent) {
+        const p = n.parent, i = p.children.indexOf(n);
+
+        // Across the group: step out of it, to that side.
+        if (p.horizontal !== horizontal) {
+            relocate(s, leaf, () => wrap(s, p, leaf, horizontal, back));
+            return true;
+        }
+        // Arrived in an outer group: settle next to the branch we came from.
+        if (n !== leaf) {
+            relocate(s, leaf, () => insertAt(p, back ? i : i + 1, leaf));
+            return true;
+        }
+        const next = p.children[back ? i - 1 : i + 1];
+        if (!next) continue;
+        if (p.children.length > 2) relocate(s, leaf, () => wrap(s, next, leaf, horizontal, !back));
+        else if (next.type === "group") relocate(s, leaf, () => enterGroup(s, next, leaf, dir));
+        else { p.children.reverse(); p.shares.reverse(); }
+        return true;
+    }
+    return false;
+}
+
+function enterGroup(s, group, leaf, dir) {
+    const len = group.children.length, mid = Math.floor(len / 2);
+    if (group.horizontal === isRow(dir)) insertAt(group, isBackward(dir) ? len : 0, leaf);
+    else if (len % 2 === 0) insertAt(group, mid, leaf);
+    else wrap(s, group.children[mid], leaf, isRow(dir), !isBackward(dir));
+}
+
 // ───────────────────────── layout ─────────────────────────
 
 function place(n, r) {
     n.rect = r;
     if (n.type === "leaf") return;
     const g = CFG.innerGap;
-    if (n.horizontal) {
-        const avail = Math.max(0, r.width - g);
-        const a = Math.round(avail * n.ratio);
-        place(n.children[0], { x: r.x, y: r.y, width: a, height: r.height });
-        place(n.children[1], { x: r.x + a + g, y: r.y, width: avail - a, height: r.height });
-    } else {
-        const avail = Math.max(0, r.height - g);
-        const a = Math.round(avail * n.ratio);
-        place(n.children[0], { x: r.x, y: r.y, width: r.width, height: a });
-        place(n.children[1], { x: r.x, y: r.y + a + g, width: r.width, height: avail - a });
-    }
+    const avail = Math.max(0, (n.horizontal ? r.width : r.height) - g * (n.children.length - 1));
+    let sum = 0, start = 0;
+    n.children.forEach((c, i) => {
+        sum += n.shares[i];
+        const end = Math.round(avail * sum), offset = start + g * i;
+        place(c, n.horizontal
+            ? { x: r.x + offset, y: r.y, width: end - start, height: r.height }
+            : { x: r.x, y: r.y + offset, width: r.width, height: end - start });
+        start = end;
+    });
 }
 
 function computeRects(s) {
@@ -212,7 +272,7 @@ function applyGeometry(leaf) {
     const info = infos.get(leaf.id);
     if (!info) return;
     const w = info.win;
-    if (w.deleted) return;
+    if (w.deleted || w.fullScreen || info.drag) return;
     const r = leaf.rect;
     try { if (w.tile) w.tile = null; } catch (e) { /* not tiled by KWin */ }
     try { if (w.maximizable) w.setMaximize(false, false); } catch (e) { /* ignore */ }
@@ -237,9 +297,10 @@ function relayoutAll() {
 
 function wantedSpace(info) {
     const w = info.win;
-    if (info.userFloat || w.minimized || w.fullScreen || !isTileable(w)) return null;
     const s = windowSpace(w);
-    return s && s.tiling ? s : null;
+    if (!s || !s.tiling || info.userFloat || w.minimized) return null;
+    if (w.fullScreen) return info.key === s.key ? s : null; // keeps its tile, but doesn't get a new one
+    return isTileable(w) ? s : null;
 }
 
 // Which tile does a newly tiled window split?
@@ -247,11 +308,6 @@ function pickTarget(s, info, opts) {
     const ls = leaves(s.root).filter(l => l.id !== info.id);
     if (!ls.length) return null;
     if (opts.largest) return largest(ls);
-    if (opts.atCursor) {
-        const p = workspace.cursorPos;
-        const hit = ls.find(l => l.rect && contains(l.rect, p));
-        if (hit) return hit;
-    }
     const a = workspace.activeWindow;
     if (a) {
         const ai = infos.get(idOf(a));
@@ -264,20 +320,71 @@ function pickTarget(s, info, opts) {
     return largest(ls);
 }
 
+// Remember where a tile is, so the window can return there after being minimised or floated.
+function rememberPlace(info) {
+    const leaf = info.leaf, group = leaf.parent;
+    if (!group) return null;
+    const i = group.children.indexOf(leaf);
+    return {
+        key: info.key, leaf: leaf, group: group, idx: i, share: group.shares[i],
+        sibling: group.children[i > 0 ? i - 1 : 1]
+    };
+}
+
+function isAttached(s, node) {
+    while (node.parent) node = node.parent;
+    return node === s.root;
+}
+
+// Put a leaf back in its old group, reviving the group if it dissolved around a sibling.
+function restorePlace(s, back) {
+    const group = back.group;
+    let idx = back.idx;
+    if (!isAttached(s, group)) {
+        if (!isAttached(s, back.sibling)) return null;
+        replaceNode(s, back.sibling, group);
+        back.sibling.parent = group;
+        group.children = [back.sibling];
+        group.shares = [1];
+    }
+    insertAt(group, Math.min(idx, group.children.length), back.leaf, back.share);
+    return back.leaf;
+}
+
+// Add a window to a space it isn't tiled in yet.
+function tile(s, info, opts) {
+    const back = info.back, enter = info.enter;
+    info.back = info.enter = null;
+    computeRects(s);
+    if (back && back.key === s.key) {
+        const leaf = restorePlace(s, back);
+        if (leaf) return leaf;
+    }
+    const drop = opts.atCursor && dropAt(s, null, workspace.cursorPos);
+    if (s.root && (drop || enter)) {
+        const leaf = { type: "leaf", id: info.id, parent: null, rect: null };
+        if (drop) applyDrop(s, leaf, drop);
+        else wrap(s, s.root, leaf, isRow(enter), !isBackward(enter));
+        return leaf;
+    }
+    return insertLeaf(s, info.id, pickTarget(s, info, opts));
+}
+
 // Put a window where it belongs (tiled in a space, or floating).
 // opts: restore (put back pre-tiling geometry when un-tiling), largest, atCursor, noLayout
 function sync(w, opts) {
     opts = opts || {};
     if (!w) return;
     const info = infos.get(idOf(w));
-    if (!info || info.dragging) return;
+    if (!info || info.drag) return;
 
     const want = wantedSpace(info);
     const have = info.key ? spaces.get(info.key) : null;
     if (want === have) return;
 
     if (have) {
-        removeLeaf(have, info.leaf);
+        info.back = rememberPlace(info);
+        detach(have, info.leaf);
         info.leaf = null;
         info.key = null;
         if (!opts.noLayout) layout(have);
@@ -289,9 +396,9 @@ function sync(w, opts) {
 
     if (want) {
         if (!info.floatGeom) info.floatGeom = rect(w.frameGeometry);
-        computeRects(want);
-        info.leaf = insertLeaf(want, info.id, pickTarget(want, info, opts));
+        info.leaf = tile(want, info, opts);
         info.key = want.key;
+        if (workspace.activeWindow === w) want.lastFocusedId = info.id; // KWin focuses new windows before we tile them
         if (!opts.noLayout) layout(want);
     }
 }
@@ -301,13 +408,17 @@ function track(w) {
     const id = idOf(w);
     let info = infos.get(id);
     if (info) return info;
-    info = { win: w, id: id, key: null, leaf: null, userFloat: false, floatGeom: null, dragging: false, dragStart: null };
+    info = { win: w, id: id, key: null, leaf: null, userFloat: false, floatGeom: null, drag: null, back: null, enter: null };
     infos.set(id, info);
     on(w, "minimizedChanged", () => sync(w));
-    on(w, "fullScreenChanged", () => sync(w));
+    on(w, "fullScreenChanged", () => {
+        sync(w);
+        if (info.leaf) layout(spaces.get(info.key));
+    });
     on(w, "desktopsChanged", () => sync(w));
     on(w, "outputChanged", () => sync(w));
     on(w, "interactiveMoveResizeStarted", () => dragStart(info));
+    on(w, "interactiveMoveResizeStepped", () => dragStep(info));
     on(w, "interactiveMoveResizeFinished", () => dragEnd(info));
     return info;
 }
@@ -319,74 +430,166 @@ function untrack(w) {
         for (const i of infos.values()) if (i.win === w) { info = i; break; }
     }
     if (!info) return;
+    if (dragged === info) dragged = null;
     if (info.key) {
         const s = spaces.get(info.key);
-        removeLeaf(s, info.leaf);
+        detach(s, info.leaf);
         layout(s);
     }
     for (const s of spaces.values()) if (s.lastFocusedId === info.id) s.lastFocusedId = null;
     infos.delete(info.id);
 }
 
-// ───────────────────────── mouse: drag to swap, resize to adjust ─────────────────────────
+// ───────────────────────── mouse: drag to rearrange, resize to adjust ─────────────────────────
+
+const EDGE = 32; // this close to a tile's side, a drop goes beside the tile instead of splitting it
+
+// What dropping a window at `p` would do; null = nothing. `leaf` is its tile, if it has one in this space.
+//   { swap: leaf }                         trade places
+//   { split: node, horizontal, before }    halve a tile, or the whole layout
+//   { group, idx }                         join a row or column
+function dropAt(s, leaf, p) {
+    let hit = null, best = Infinity;
+    for (const l of leaves(s.root)) { // the nearest tile, so gaps count too
+        const r = l.rect;
+        const d = Math.max(r.x - p.x, p.x - r.x - r.width, 0) + Math.max(r.y - p.y, p.y - r.y - r.height, 0);
+        if (d < best) { best = d; hit = l; }
+    }
+    if (!hit) return null;
+
+    const r = hit.rect;
+    const fx = (p.x - r.x) / r.width, fy = (p.y - r.y) / r.height;
+    const horizontal = Math.min(fx, 1 - fx) < Math.min(fy, 1 - fy);
+    const f = horizontal ? fx : fy, before = f < 0.5;
+
+    if (Math.min(f, 1 - f) * (horizontal ? r.width : r.height) > EDGE) {
+        if (hit === leaf) return null;
+        if (leaf && Math.min(fx, 1 - fx, fy, 1 - fy) > 1 / 3) return { swap: hit };
+        return { split: hit, horizontal: horizontal, before: before };
+    }
+
+    // At the side: find the row or column that has a boundary here.
+    let n = hit;
+    while (n.parent) {
+        const i = n.parent.children.indexOf(n);
+        const last = before ? 0 : n.parent.children.length - 1;
+        if (n.parent.horizontal === horizontal && i !== last) break;
+        n = n.parent;
+    }
+    let group = n.parent, idx;
+    if (group) {
+        idx = group.children.indexOf(n) + (before ? 0 : 1);
+    } else { // the outer edge of the layout
+        if (n === leaf) return null;
+        if (n.type === "leaf" || n.horizontal !== horizontal) return { split: n, horizontal: horizontal, before: before };
+        group = n;
+        idx = before ? 0 : n.children.length;
+    }
+    const own = group.children.indexOf(leaf);
+    if (own !== -1 && (idx === own || idx === own + 1)) return null; // already there
+    return { group: group, idx: idx };
+}
+
+function applyDrop(s, leaf, drop) {
+    if (drop.swap) { swapLeaves(leaf, drop.swap); return; }
+    const insert = drop.group
+        ? () => insertAt(drop.group, drop.idx, leaf)
+        : () => wrap(s, drop.split, leaf, drop.horizontal, drop.before);
+    if (leaf.parent) relocate(s, leaf, insert);
+    else insert();
+}
+
+// Where the window would end up: try the drop on a copy of the tree.
+function previewDrop(s, leaf, drop) {
+    if (drop.swap) return drop.swap.rect;
+    const copies = new Map();
+    const copy = (n, parent) => {
+        const c = Object.assign({}, n, { parent: parent });
+        copies.set(n, c);
+        if (n.children) {
+            c.children = n.children.map(x => copy(x, c));
+            c.shares = n.shares.slice();
+        }
+        return c;
+    };
+    const trial = { root: copy(s.root, null) };
+    const moved = leaf ? copies.get(leaf) : { type: "leaf", id: null, parent: null, rect: null };
+    applyDrop(trial, moved, Object.assign({}, drop, { split: copies.get(drop.split), group: copies.get(drop.group) }));
+    place(trial.root, s.root.rect);
+    return moved.rect;
+}
+
+// KWin hides the outline after every step of a drag, so ours is shown right after that.
+const outlineTimer = new QTimer();
+outlineTimer.interval = 0;
+outlineTimer.singleShot = true;
+outlineTimer.timeout.connect(showOutline);
+
+function showOutline() {
+    if (!dragged || dragged.userFloat || !isTileable(dragged.win)) return;
+    const p = workspace.cursorPos;
+    const out = arr(workspace.screens).find(o => contains(o.geometry, p));
+    const s = out && getSpace(workspace.currentDesktop, out);
+    if (!s || !s.tiling || !computeRects(s)) return;
+    const leaf = dragged.key === s.key ? dragged.leaf : null;
+    const drop = dropAt(s, leaf, p);
+    if (drop) workspace.showOutline(previewDrop(s, leaf, drop));
+    else workspace.hideOutline();
+}
 
 function dragStart(info) {
-    info.dragging = true;
-    info.dragStart = rect(info.win.frameGeometry);
+    info.drag = { start: rect(info.win.frameGeometry), resize: info.win.resize };
+    if (!info.drag.resize) dragged = info;
+}
+
+function dragStep(info) {
+    if (dragged === info) outlineTimer.start();
 }
 
 function dragEnd(info) {
-    info.dragging = false;
-    const w = info.win;
-    const start = info.dragStart;
-    info.dragStart = null;
+    const w = info.win, drag = info.drag;
+    info.drag = null;
+    dragged = null;
+    if (!drag) return;
 
-    if (!info.leaf || !start) { sync(w, { atCursor: true }); return; }
+    const s = info.leaf ? spaces.get(info.key) : null;
+    if (!s || windowSpace(w) !== s) { sync(w, { atCursor: true }); return; }
 
-    const s = spaces.get(info.key);
     const g = rect(w.frameGeometry);
-    const resized = Math.abs(g.width - start.width) > 1 || Math.abs(g.height - start.height) > 1;
-
-    if (resized) {
-        resizeFromGeometry(s, info.leaf, start, g);
-        layout(s);
-        return;
+    if (drag.resize) {
+        resizeFromGeometry(s, info.leaf, drag.start, g);
+    } else if (g.x !== drag.start.x || g.y !== drag.start.y) { // back at the start = cancelled with Esc
+        computeRects(s);
+        const drop = dropAt(s, info.leaf, workspace.cursorPos);
+        if (drop) applyDrop(s, info.leaf, drop);
     }
-
-    // Dropped on another monitor / desktop?
-    if (windowSpace(w) !== s) { sync(w, { atCursor: true }); return; }
-
-    // Dropped onto another tile: swap with it. Otherwise snap back.
-    const p = workspace.cursorPos;
-    const other = leaves(s.root).find(l => l !== info.leaf && l.rect && contains(l.rect, p));
-    if (other) swapLeaves(info.leaf, other);
     layout(s);
 }
 
-function adjustSplit(leaf, horizontal, side, edge) {
-    let n = leaf;
-    while (n.parent) {
-        const p = n.parent;
-        if (p.horizontal === horizontal && p.children[side] === n && p.rect) {
-            const g = CFG.innerGap;
-            const origin = horizontal ? p.rect.x : p.rect.y;
-            const size = (horizontal ? p.rect.width : p.rect.height) - g;
-            if (size <= 0) return;
-            const first = side === 0 ? edge - origin : edge - g - origin;
-            p.ratio = Math.min(0.9, Math.max(0.1, first / size));
-            return;
-        }
-        n = p;
+// Move the boundary on one side of a tile, up to where `edge` is.
+function adjustSplit(leaf, horizontal, before, edge) {
+    for (let n = leaf; n.parent; n = n.parent) {
+        const p = n.parent, i = p.children.indexOf(n) - (before ? 1 : 0);
+        if (p.horizontal !== horizontal || i < 0 || i + 1 >= p.children.length) continue;
+        const a = p.children[i].rect, b = p.children[i + 1].rect;
+        const start = horizontal ? a.x : a.y;
+        const size = horizontal ? a.width + b.width : a.height + b.height;
+        if (size <= 0) return;
+        const first = edge - start - (before ? CFG.innerGap : 0);
+        const both = p.shares[i] + p.shares[i + 1];
+        p.shares[i] = both * Math.min(0.9, Math.max(0.1, first / size));
+        p.shares[i + 1] = both - p.shares[i];
+        return;
     }
 }
 
 function resizeFromGeometry(s, leaf, start, g) {
     const t = 2;
     computeRects(s);
-    if (Math.abs((g.x + g.width) - (start.x + start.width)) > t) adjustSplit(leaf, true, 0, g.x + g.width);
-    if (Math.abs(g.x - start.x) > t) adjustSplit(leaf, true, 1, g.x);
-    if (Math.abs((g.y + g.height) - (start.y + start.height)) > t) adjustSplit(leaf, false, 0, g.y + g.height);
-    if (Math.abs(g.y - start.y) > t) adjustSplit(leaf, false, 1, g.y);
+    if (Math.abs((g.x + g.width) - (start.x + start.width)) > t) adjustSplit(leaf, true, false, g.x + g.width);
+    if (Math.abs(g.x - start.x) > t) adjustSplit(leaf, true, true, g.x);
+    if (Math.abs((g.y + g.height) - (start.y + start.height)) > t) adjustSplit(leaf, false, false, g.y + g.height);
+    if (Math.abs(g.y - start.y) > t) adjustSplit(leaf, false, true, g.y);
 }
 
 // ───────────────────────── keyboard actions ─────────────────────────
@@ -439,22 +642,9 @@ function moveDir(dir) {
     if (!a) return;
     const info = infos.get(idOf(a));
 
-    // Tiled: move into the neighbouring tile's spot (like COSMIC Super+Shift+Arrow).
     if (info && info.leaf) {
         const s = spaces.get(info.key);
-        computeRects(s);
-        const others = leaves(s.root)
-            .filter(l => l !== info.leaf && l.rect)
-            .map(l => ({ rect: l.rect, item: l }));
-        const n = pickInDirection(info.leaf.rect, others, dir);
-        if (n) {
-            removeLeaf(s, info.leaf);
-            const horizontal = dir === "left" || dir === "right";
-            const before = dir === "left" || dir === "up";
-            info.leaf = insertLeaf(s, info.id, n, horizontal, before);
-            layout(s);
-            return;
-        }
+        if (moveLeaf(s, info.leaf, dir)) { layout(s); return; }
     }
 
     // No neighbour (or floating): send it to the monitor in that direction.
@@ -464,7 +654,10 @@ function moveDir(dir) {
         .filter(o => o.name !== out.name)
         .map(o => ({ rect: rect(o.geometry), item: o }));
     const target = pickInDirection(rect(out.geometry), outs, dir);
-    if (target) workspace.sendClientToScreen(a, target);
+    if (!target) return;
+    if (info) info.enter = dir;
+    workspace.sendClientToScreen(a, target);
+    if (info) info.enter = null;
 }
 
 function toggleOrientation() {
@@ -493,6 +686,7 @@ function toggleTiling() {
         if (!info) continue;
         if (info.key === s.key || windowSpace(w) === s) {
             sync(w, { restore: !s.tiling, largest: true, noLayout: true });
+            info.back = null;
         }
     }
     layout(s);

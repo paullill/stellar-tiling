@@ -36,7 +36,7 @@
 - test helper `start({ screens }) -> { open(id), press(name), layout(), win }`
 
 - [ ] Write failing tests on a 1200x600 screen with zero gaps: three-in-a-row stays equal after a move out; `A|(B/C)`, C right → `A|(B|C)`, C left twice → `A|C|B` at 400 px each; swap of two keeps shares with positions; pair-up in a row of three; entering a neighbouring group (along, across even, across odd); no neighbour → next monitor's near edge; closing one of three equal columns gives 600/600; resizing a boundary in a row of three changes only the two tiles beside it.
-- [ ] Run `node --test tests/`, see them fail
+- [ ] Run `node --test`, see them fail
 - [ ] Implement; `adjustSplit` moves the boundary between two neighbours, each keeping at least 10% of the pair
 - [ ] Tests pass; commit
 
