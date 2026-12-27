@@ -304,7 +304,7 @@ function applyGeometry(leaf) {
 }
 
 function layout(s) {
-    for (const info of infos.values()) updateAbove(info);
+    updateAbove();
     if (!computeRects(s)) return;
     for (const l of leaves(s.root)) applyGeometry(l);
 }
@@ -425,19 +425,22 @@ function sync(w, opts) {
         w.frameGeometry = g;
         info.floatGeom = null;
     }
-    updateAbove(info);
+    updateAbove();
 }
 
 // Keep floating windows and dialogs above the tiles, or clicking a tile would hide them.
-// Not above a maximised tile, and not while they fill the screen themselves and would hide everything else.
-function updateAbove(info) {
-    const w = info.win;
-    if (w.deleted || !(w.normalWindow || w.dialog) || w.minimized || (w.skipTaskbar && !w.transient)) return;
-    const s = w.onAllDesktops && w.output ? getSpace(desktopOn(w.output), w.output) : windowSpace(w);
-    const above = !!s && s.tiling && !info.leaf && !w.fullScreen && !w.maximizeMode &&
-        !leaves(s.root).some(l => infos.has(l.id) && infos.get(l.id).maximized);
-    if ((above || info.leaf || info.above) && w.keepAbove !== above) w.keepAbove = above;
-    info.above = above;
+// But not where a window is maximised, nor a fullscreen window itself: they would hide what you switch to.
+function updateAbove() {
+    const spaceOf = w => w.onAllDesktops && w.output ? getSpace(desktopOn(w.output), w.output) : windowSpace(w);
+    const all = Array.from(infos.values()).filter(({ win: w }) =>
+        !w.deleted && !w.minimized && (w.normalWindow || w.dialog) && (!w.skipTaskbar || w.transient));
+    const filled = all.filter(i => i.leaf ? i.maximized : i.win.maximizeMode).map(i => spaceOf(i.win));
+    for (const info of all) {
+        const w = info.win, s = spaceOf(w);
+        const above = !!s && s.tiling && !info.leaf && !w.fullScreen && !filled.includes(s);
+        if ((above || info.leaf || info.above) && w.keepAbove !== above) w.keepAbove = above;
+        info.above = above;
+    }
 }
 
 // Move a window to another monitor. KWin also puts it on the desktop that is showing there.
@@ -483,7 +486,7 @@ function track(w) {
     on(w, "maximizedChanged", () => {
         info.maximized = !!w.maximizeMode;
         if (info.leaf) layout(spaces.get(info.key));
-        else updateAbove(info);
+        else updateAbove();
     });
     on(w, "requestedTileChanged", () => {
         // Plasma's own Meta+arrows put a window on half the screen. For a tile that means: move it that way.
@@ -517,6 +520,7 @@ function untrack(w) {
     }
     for (const s of spaces.values()) if (s.lastFocusedId === info.id) s.lastFocusedId = null;
     infos.delete(info.id);
+    updateAbove();
 }
 
 // ───────────────────────── mouse: drag to rearrange, resize to adjust ─────────────────────────
@@ -901,6 +905,7 @@ on(workspace, "windowActivated", w => {
     const info = infos.get(idOf(w));
     if (info && info.key) spaces.get(info.key).lastFocusedId = info.id;
 });
+on(workspace, "currentDesktopChanged", updateAbove);
 on(workspace, "screensChanged", () => { returnWindows(); relayoutAll(); });
 on(workspace, "virtualScreenGeometryChanged", relayoutAll);
 if (typeof options !== "undefined") {

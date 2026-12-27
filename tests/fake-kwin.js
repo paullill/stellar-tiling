@@ -26,7 +26,7 @@ function start(opts = {}) {
     const workspace = {
         screens, desktops: [desktop, desktop2], currentDesktop: desktop, activeScreen: screens[0],
         activeWindow: null, cursorPos: { x: 0, y: 0 },
-        panelHeight: 0, screensChanged: signal(), windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(),
+        panelHeight: 0, screensChanged: signal(), currentDesktopChanged: signal(), windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(),
         windowList: () => Object.values(wins),
         clientArea: (_, out) => Object.assign({}, out.geometry, { height: 600 - workspace.panelHeight }),
         currentDesktopForScreen: out => desktopOn.get(out) || desktop,

@@ -616,6 +616,38 @@ test("floating windows don't cover a fullscreen or maximised window's neighbours
     assert.equal(above(), true);
 });
 
+test("a maximised floating window can come in front of other floating windows", () => {
+    const k = start({ config: { FloatClasses: "steam, calc" } });
+    k.open("A", "calc", "steam");
+    const above = () => ["calc", "steam"].map(id => k.wins[id].keepAbove);
+    k.wins.steam.setMaximize(true, true);
+    assert.deepEqual(above(), [false, false]);
+    k.set("steam", "minimized", true);
+    assert.equal(above()[0], true);
+    k.set("steam", "minimized", false);
+    assert.deepEqual(above(), [false, false]);
+    k.close("steam");
+    assert.equal(k.wins.calc.keepAbove, true);
+});
+
+test("a window on all desktops is only kept above on tiled ones", () => {
+    const k = start({ config: { FloatClasses: "music" } });
+    k.open("A", "music");
+    k.wins.music.onAllDesktops = true;
+    k.wins.music.desktopsChanged.emit();
+    const show = desktop => {
+        k.desktopOn.set(k.workspace.screens[0], desktop);
+        k.workspace.currentDesktopChanged.emit();
+    };
+    show(k.desktop2);
+    k.press("A", "Toggle"); // turns tiling off there
+    assert.equal(k.wins.music.keepAbove, false);
+    show(k.workspace.desktops[0]);
+    assert.equal(k.wins.music.keepAbove, true);
+    show(k.desktop2);
+    assert.equal(k.wins.music.keepAbove, false);
+});
+
 test("dialogs and windows on all desktops stay above tiles too", () => {
     const k = start({ config: { FloatClasses: "calc" } });
     k.open("A", "calc", "dialog");
