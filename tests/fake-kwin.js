@@ -18,6 +18,7 @@ function start(opts = {}) {
     const screens = Array.from({ length: opts.screens || 1 }, (_, i) =>
         ({ name: "S" + i, geometry: { x: i * 1200, y: 0, width: 1200, height: 600 } }));
     const desktop = { id: "d1" };
+    const saved = {}; // what the settings dialog wrote; KWin doesn't see it until it reconfigures
     const shortcuts = {}, timers = new Set(), wins = {};
     const options = { electricBorderTiling: true, electricBorderMaximize: true, configChanged: signal() };
 
@@ -35,7 +36,11 @@ function start(opts = {}) {
         workspace, options,
         readConfig: (k, d) => (k in config ? config[k] : d),
         registerShortcut: (name, text, keys, fn) => { shortcuts[name.replace("CosmicTiling", "")] = fn; },
-        callDBus: () => {},
+        callDBus: (...call) => {
+            if (call.join(" ") !== "org.kde.KWin /KWin org.kde.KWin reconfigure") return;
+            Object.assign(config, saved);
+            options.configChanged.emit();
+        },
         QTimer: function () { this.timeout = signal(); this.start = () => timers.add(this); this.stop = () => timers.delete(this); }
     });
 
@@ -53,7 +58,7 @@ function start(opts = {}) {
                 moveTo(out) { if (w.output !== out) { w.output = out; w.outputChanged.emit(); } }
             };
             for (const s of ["minimizedChanged", "fullScreenChanged", "desktopsChanged", "outputChanged",
-                "frameGeometryAboutToChange", "interactiveMoveResizeStarted", "interactiveMoveResizeStepped", "interactiveMoveResizeFinished"]) w[s] = signal();
+                "requestedTileChanged", "frameGeometryAboutToChange", "interactiveMoveResizeStarted", "interactiveMoveResizeStepped", "interactiveMoveResizeFinished"]) w[s] = signal();
             wins[id] = w;
             focus(id);
             workspace.windowAdded.emit(w);
@@ -62,6 +67,16 @@ function start(opts = {}) {
     function close(id) { const w = wins[id]; delete wins[id]; w.deleted = true; workspace.windowRemoved.emit(w); }
     function set(id, prop, value) { wins[id][prop] = value; wins[id][prop + "Changed"].emit(); }
     function press(id, ...names) { focus(id); names.forEach(n => shortcuts[n]()); }
+
+    // Plasma's own Meta+arrow: put the focused window on half the screen.
+    function snap(id, dir) {
+        focus(id);
+        const w = wins[id], o = w.output.geometry;
+        const r = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], up: [0, 0, 1, 0.5], down: [0, 0.5, 1, 0.5] }[dir];
+        w.tile = { relativeGeometry: { x: r[0], y: r[1], width: r[2], height: r[3] } };
+        w.frameGeometry = { x: o.x + r[0] * 1200, y: r[1] * 600, width: r[2] * 1200, height: r[3] * 600 };
+        w.requestedTileChanged.emit();
+    }
 
     // Grab a window `dx` from its left side and hold it with the cursor at (x, y). If it changes size
     // meanwhile, KWin keeps the cursor at the same relative place in it.
@@ -116,7 +131,7 @@ function start(opts = {}) {
     // { A: [x, y, width, height], ... }
     const layout = () => Object.fromEntries(Object.keys(wins).sort().map(id => [id, rect(id)]));
 
-    return { workspace, options, wins, open, close, set, press, grab, drag, resize, rect, layout };
+    return { workspace, options, wins, saved, focus, snap, open, close, set, press, grab, drag, resize, rect, layout };
 }
 
 module.exports = { start };

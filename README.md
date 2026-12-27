@@ -69,20 +69,18 @@ Disable the script in **System Settings → Window Management → KWin Scripts**
 kpackagetool6 --type=KWin/Script --remove cosmicstyletiling
 ```
 
-### Free the shortcuts Plasma already uses
+### Optional: use COSMIC's shortcuts
 
-Plasma uses some of COSMIC's shortcuts itself, and its own actions win. Until you change this, **moving windows left and right won't work**.
+Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Meta+Alt+arrows` change focus. In COSMIC, `Meta+arrows` change focus and `Meta+Shift+arrows` move. To get that instead, take the keys over from Plasma:
 
 1. Open **System Settings → Keyboard → Shortcuts** and select **Window Management** (KWin).
 2. For each action below, set the shortcut again and choose to reassign it when Plasma reports the conflict.
 
 | Shortcut | Plasma's action | Reassign to |
 | --- | --- | --- |
-| `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Cosmic Tiling: Move window left / right |
 | `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Cosmic Tiling: Focus window left / right / up / down |
+| `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Cosmic Tiling: Move window left / right |
 | `Meta+G` | Toggle Grid View | Cosmic Tiling: Toggle floating for active window |
-
-You don't lose moving windows between monitors: moving a window past the last tile does that.
 
 ## How to use
 
@@ -90,13 +88,15 @@ Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y`
 
 ### Default keyboard shortcuts
 
-| Action | Default shortcut | Behaviour |
-| --- | --- | --- |
-| Toggle tiling | `Meta+Y` | Turn tiling on or off for the current desktop on the active monitor. |
-| Toggle floating | `Meta+G` | Exclude or re-include the focused window in tiling. |
-| Toggle split orientation | `Meta+O` | Turn the focused window's row into a column, or back. |
-| Focus left / right / up / down | `Meta+←` / `Meta+→` / `Meta+↑` / `Meta+↓` | Focus the closest window in that direction. |
-| Move left / right / up / down | `Meta+Shift+←` / `Meta+Shift+→` / `Meta+Shift+↑` / `Meta+Shift+↓` | Move the focused window one step in that direction (see below). At the edge of the layout it goes to the next monitor. |
+| Action | Plasma's shortcut | COSMIC's shortcut | Behaviour |
+| --- | --- | --- | --- |
+| Toggle tiling | | `Meta+Y` | Turn tiling on or off for the current desktop on the active monitor. |
+| Toggle floating | | `Meta+G` (*) | Exclude or re-include the focused window in tiling. |
+| Toggle split orientation | | `Meta+O` | Turn the focused window's row into a column, or back. |
+| Move a tile | `Meta+arrows` | `Meta+Shift+arrows` (*) | Move the focused window one step in that direction (see below). At the edge of the layout it goes to the next monitor. |
+| Change focus | `Meta+Alt+arrows` | `Meta+arrows` (*) | Focus the closest window in that direction. |
+
+(*) Used by Plasma for something else until you reassign it (see above). `Meta+Shift+↑` / `↓` work right away. Floating windows still snap to half the screen with `Meta+arrows`.
 
 `Meta` is the Super/Windows key on most keyboards.
 
@@ -138,7 +138,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Cosmic
 | Turn tiling on for new workspaces (`TileByDefault`) | On | If unticked, workspaces you have not used yet start floating until you press `Meta+Y`. Workspaces already in use stay as they are. |
 | Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window resource classes that should never be tiled. |
 
-The graphical controls allow gaps from 0 to 64 pixels. The settings are read by the script when it starts and when KWin reports a configuration change.
+The graphical controls allow gaps from 0 to 64 pixels. Changes apply when you click **OK** or leave the settings window.
 
 ### Excluding an application from tiling
 
@@ -187,7 +187,6 @@ This repository root is also the KWin package root, so the install command can b
 - Layouts are not remembered across logout, or when tiling is turned off and on again.
 - When a monitor is unplugged and comes back, its windows are tiled again but may change order.
 - Floating-window matching is based on the exact `resourceClass` value (case-insensitive), not fuzzy matching or window titles.
-- Some default shortcuts must be freed from Plasma first (see Installation).
 
 ## License
 

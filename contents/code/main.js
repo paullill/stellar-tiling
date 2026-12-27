@@ -417,6 +417,13 @@ function track(w) {
     });
     on(w, "desktopsChanged", () => sync(w));
     on(w, "outputChanged", () => sync(w));
+    on(w, "requestedTileChanged", () => {
+        // Plasma's own Meta+arrows put a window on half the screen. For a tile that means: move it that way.
+        if (!w.tile || !info.leaf || info.drag) return;
+        const r = w.tile.relativeGeometry;
+        moveDir(r.width < 1 ? (r.x > 0 ? "right" : "left") : (r.y > 0 ? "down" : "up"));
+        if (info.leaf) layout(spaces.get(info.key));
+    });
     on(w, "frameGeometryAboutToChange", () => {
         // Esc: KWin puts the window back after it has stopped moving it, but before saying so.
         if (dragged === info && !w.move) info.drag.cancelled = true;
@@ -792,7 +799,11 @@ for (const w of arr(workspace.stackingOrder)) sync(w, { largest: true });
 
 on(workspace, "windowAdded", w => { track(w); sync(w); });
 on(workspace, "windowRemoved", w => untrack(w));
+let inSettings = false;
 on(workspace, "windowActivated", w => {
+    // KDE's settings dialog for scripts saves without telling KWin, so ask KWin to reload when it's left.
+    if (inSettings) callDBus("org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure");
+    inSettings = !!w && /systemsettings|^kcm/.test(String(w.resourceClass));
     if (!w) return;
     const info = infos.get(idOf(w));
     if (info && info.key) spaces.get(info.key).lastFocusedId = info.id;

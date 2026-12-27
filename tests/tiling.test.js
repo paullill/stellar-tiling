@@ -51,6 +51,20 @@ test("gaps go around and between tiles", () => {
     same(k, { A: [20, 20, 575, 560], B: [605, 20, 575, 560] });
 });
 
+test("changed settings apply when the settings window is left", () => {
+    const k = start();
+    k.open("A", "systemsettings");
+    k.saved.InnerGap = 100;
+    k.focus("A");
+    same(k, { A: [0, 0, 550, 600], systemsettings: [650, 0, 550, 600] });
+    k.focus("systemsettings");
+    k.saved.InnerGap = 0;
+    k.close("systemsettings");
+    k.focus("A");
+    k.open("B");
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
+});
+
 // ───────── keyboard moves
 
 test("a stacked window moves out into its own column, then along the row", () => {
@@ -107,6 +121,32 @@ test("at the edge a window goes to the next monitor's near side", () => {
     same(k, { A: [0, 0, 1200, 600], B: [1200, 0, 600, 600], C: [1800, 0, 300, 600], D: [2100, 0, 300, 600] });
     k.press("A", "MoveLeft"); // nowhere to go
     assert.deepEqual(k.rect("A"), [0, 0, 1200, 600]);
+});
+
+test("Plasma's Meta+arrows move a tile instead of covering the others", () => {
+    const k = stack();
+    k.snap("C", "right");
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 300, 600], C: [900, 0, 300, 600] });
+    k.snap("C", "right");
+    same(k, ROW);
+    k.snap("C", "right"); // nowhere to go
+    same(k, ROW);
+    k.snap("C", "up");
+    same(k, { C: [0, 0, 1200, 300], A: [0, 300, 600, 300], B: [600, 300, 600, 300] });
+    k.snap("C", "down");
+    same(k, { A: [0, 0, 400, 600], C: [400, 0, 400, 600], B: [800, 0, 400, 600] });
+    k.press("C", "Float");
+    k.snap("C", "left"); // floating windows snap as usual
+    assert.deepEqual(k.rect("C"), [0, 0, 600, 600]);
+});
+
+test("Plasma's Meta+arrows go on to the next monitor", () => {
+    const k = start({ screens: 2 });
+    k.open("A", "B");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.open("C");
+    k.snap("B", "right");
+    same(k, { A: [0, 0, 1200, 600], B: [1200, 0, 600, 600], C: [1800, 0, 600, 600] });
 });
 
 test("the orientation shortcut turns a whole row into a column", () => {
