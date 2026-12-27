@@ -1,7 +1,7 @@
 {
     "KPlugin": {
         "Name": "Cosmic-style Tiling",
-        "Description": "Auto-tiling like the COSMIC desktop: toggle per workspace, new windows split the focused one, drag to swap, resize to adjust.",
+        "Description": "Auto-tiling like the COSMIC desktop: toggle per workspace, move windows anywhere by keyboard or drag and drop, resize to adjust.",
         "Icon": "preferences-system-windows-script",
         "Authors": [
             {
@@ -9,7 +9,7 @@
             }
         ],
         "Id": "cosmicstyletiling",
-        "Version": "1.0",
+        "Version": "2.0",
         "License": "GPL-3.0-or-later",
         "EnabledByDefault": false
     },

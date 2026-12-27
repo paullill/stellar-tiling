@@ -64,19 +64,21 @@ function start(opts = {}) {
     function set(id, prop, value) { wins[id][prop] = value; wins[id][prop + "Changed"].emit(); }
     function press(id, ...names) { focus(id); names.forEach(n => shortcuts[n]()); }
 
-    // Grab a window and move the cursor to (x, y). KWin hides the outline after every step.
-    function grab(id, x, y) {
+    // Grab a window `dx` from its left side and move the cursor to (x, y). KWin hides the outline
+    // after every step, and on release gives the window to the monitor its centre is on.
+    function grab(id, x, y, dx = 5) {
         const w = wins[id], start = w.frameGeometry;
         w.interactiveMoveResizeStarted.emit();
         workspace.cursorPos = { x, y };
-        w.frameGeometry = Object.assign({}, start, { x: x - 5, y: y - 5 });
+        w.frameGeometry = Object.assign({}, start, { x: x - dx, y: y - 5 });
         w.interactiveMoveResizeStepped.emit(w.frameGeometry);
         workspace.outline = null;
         timers.splice(0).forEach(t => t.timeout.emit());
         return {
             drop() {
                 workspace.outline = null;
-                w.moveTo(screens.find(s => inside(s.geometry, workspace.cursorPos)));
+                const g = w.frameGeometry, centre = { x: g.x + g.width / 2, y: 300 };
+                w.moveTo(screens.find(s => inside(s.geometry, centre)) || w.output);
                 w.interactiveMoveResizeFinished.emit();
             },
             cancel() { workspace.outline = null; w.frameGeometry = start; w.interactiveMoveResizeFinished.emit(); }

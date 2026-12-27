@@ -1,22 +1,26 @@
 # Cosmic-style Tiling
 
-A COSMIC-inspired automatic tiling script for **KDE Plasma 6 / KWin 6**. It arranges application windows into a binary split layout and lets you control tiling separately on each virtual-desktop-and-monitor workspace.
+A COSMIC-inspired automatic tiling script for **KDE Plasma 6 / KWin 6**. New windows tile themselves, and you put them in the order you want by keyboard or by dragging, following the same rules as COSMIC. Tiling is controlled separately on each virtual-desktop-and-monitor workspace.
 
 The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KDE without replacing KWin or installing a separate window manager.
 
+> This is a fork of [cyb3rl00m/cosmic-style-tiling](https://github.com/cyb3rl00m/cosmic-style-tiling) that replaces its two-way splits with COSMIC's rows, columns and window ordering.
+>
 > This is an independent community project inspired by the tiling workflow in the COSMIC desktop. It is not affiliated with or endorsed by System76 or the COSMIC project.
 
 ## Features
 
-- **Automatic binary tiling:** new eligible windows are inserted beside an existing tile, creating a binary split tree.
+- **Automatic tiling:** a new window splits the focused tile along its longer side.
+- **Rows and columns of any length:** three windows side by side are three equal columns, and stay in proportion when one is added or closed.
+- **Move windows anywhere:** by keyboard, step a window along its row, out into its own column, or into a neighbouring group.
+- **Drag and drop with a preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. An outline shows where the window will land.
+- **Windows keep their place:** minimised, floated and fullscreen windows come back where they were.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
-- **Focused-window placement:** new windows normally split the active or last-focused tile. If there is no suitable target, the largest existing tile is used.
-- **Drag to swap:** drag a tiled window onto another tile to exchange their positions.
-- **Resize to rebalance:** resize a tiled window to adjust the ratio of the split that controls its edge.
+- **Resize to rebalance:** resize a tiled window to move the boundary with its neighbour.
 - **Directional keyboard control:** focus or move windows in the four cardinal directions.
 - **Floating windows:** temporarily exclude the active window from tiling, or exclude applications by window class.
 - **Configurable spacing:** set the gap between tiles and the gap around the usable screen area.
-- **Multi-monitor aware:** the tiling tree and enabled/disabled state are tracked separately for each monitor and virtual desktop.
+- **Multi-monitor aware:** the layout and enabled/disabled state are tracked separately for each monitor and virtual desktop.
 
 ## Compatibility
 
@@ -24,7 +28,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Window manager:** KWin 6, using the Plasma 6 KWin JavaScript scripting API.
 - **Distributions:** not tied to CachyOS; it should be usable on Linux distributions that provide KDE Plasma 6 with KWin.
 - **Plasma 5:** not supported. The script uses Plasma 6 API names such as `workspace.windowList()` and `workspace.activeWindow`.
-- **Wayland and X11:** the script uses KWin's window-management API rather than a separate X11 window-management utility. The supplied source does not include a formal Wayland/X11 test matrix, so compatibility with both session types should be confirmed on the target system before being advertised as tested.
+- **Wayland and X11:** tested with KWin 6.8 on Wayland. X11 sessions use the same KWin API but have not been tested.
 
 There are no additional application-level runtime dependencies. For command-line installation, `kpackagetool6` must be available; alternatively, use the KWin Scripts page in System Settings.
 
@@ -33,7 +37,7 @@ There are no additional application-level runtime dependencies. For command-line
 ### Install from a Git clone
 
 ```bash
-git clone https://github.com/<YOUR-GITHUB-USERNAME>/cosmic-style-tiling.git
+git clone https://github.com/paullill/cosmic-style-tiling.git
 cd cosmic-style-tiling
 kpackagetool6 --type=KWin/Script --install .
 ```
@@ -65,6 +69,21 @@ Disable the script in **System Settings → Window Management → KWin Scripts**
 kpackagetool6 --type=KWin/Script --remove cosmicstyletiling
 ```
 
+### Free the shortcuts Plasma already uses
+
+Plasma uses some of COSMIC's shortcuts itself, and its own actions win. Until you change this, **moving windows left and right won't work**.
+
+1. Open **System Settings → Keyboard → Shortcuts** and select **Window Management** (KWin).
+2. For each action below, set the shortcut again and choose to reassign it when Plasma reports the conflict.
+
+| Shortcut | Plasma's action | Reassign to |
+| --- | --- | --- |
+| `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Cosmic Tiling: Move window left / right |
+| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Cosmic Tiling: Focus window left / right / up / down |
+| `Meta+G` | Toggle Grid View | Cosmic Tiling: Toggle floating for active window |
+
+You don't lose moving windows between monitors: moving a window past the last tile does that.
+
 ## How to use
 
 Tiling is **off by default** for each workspace. Press `Meta+Y` to enable it on the current virtual desktop and monitor. When enabled, eligible windows are automatically arranged. Press the same shortcut again to return that workspace to floating-window behavior.
@@ -75,19 +94,38 @@ Tiling is **off by default** for each workspace. Press `Meta+Y` to enable it on 
 | --- | --- | --- |
 | Toggle tiling | `Meta+Y` | Turn tiling on or off for the current desktop on the active monitor. |
 | Toggle floating | `Meta+G` | Exclude or re-include the focused window in tiling. |
-| Toggle split orientation | `Meta+O` | Change the orientation of the focused window's parent split. |
+| Toggle split orientation | `Meta+O` | Turn the focused window's row into a column, or back. |
 | Focus left / right / up / down | `Meta+←` / `Meta+→` / `Meta+↑` / `Meta+↓` | Focus the closest window in that direction. |
-| Move left / right / up / down | `Meta+Shift+←` / `Meta+Shift+→` / `Meta+Shift+↑` / `Meta+Shift+↓` | Move the focused tiled window into a neighbouring tile's position. If there is no neighbouring tile in that direction, send the window to the monitor in that direction. |
+| Move left / right / up / down | `Meta+Shift+←` / `Meta+Shift+→` / `Meta+Shift+↑` / `Meta+Shift+↓` | Move the focused window one step in that direction (see below). At the edge of the layout it goes to the next monitor. |
 
-`Meta` is the Super/Windows key on most keyboards. These shortcuts are registered with KWin and may conflict with existing Plasma shortcuts. Change them under **System Settings → Keyboard → Shortcuts → KWin** if needed.
+`Meta` is the Super/Windows key on most keyboards.
+
+### Moving windows by keyboard
+
+```text
+┌───┬───┐  C right  ┌───┬─┬─┐  C left ×2  ┌──┬──┬──┐
+│   │ B │  ──────►  │   │ │ │  ─────────► │  │  │  │
+│ A ├───┤           │ A │B│C│             │A │C │B │
+│   │ C │           │   │ │ │             │  │  │  │
+└───┴───┘           └───┴─┴─┘             └──┴──┴──┘
+```
+
+- Moving **out of** a row or column gives the window its own space beside it.
+- With **two** tiles, the window swaps with the other one, or moves into it if it is a row or column itself.
+- With **three or more**, the window pairs up with its neighbour. Move again to step past it.
 
 ### Mouse interaction
 
-- **Swap tiles:** start dragging a tiled window and release it over another tile. The two windows exchange positions.
-- **Resize a split:** resize a tiled window from an edge. The script uses the changed edge to update the relevant split ratio, then lays out the windows again.
-- **Move to another monitor or desktop:** KWin's normal window movement can change a window's workspace; the script then synchronizes its tiling membership with the destination workspace.
+Drag a tiled window (by its title bar, or anywhere with `Meta` held). The outline shows where it will land:
 
-A normal move that is not dropped over another tile will be snapped back to its assigned tile when the layout is reapplied.
+- **On a tile's side:** share that tile, on that side.
+- **Close to a tile's side** (within 32 px)**:** go between the two tiles there, or along the whole edge of the screen if there is nothing beyond.
+- **On a tile's middle:** swap the two windows.
+- **Back on its own tile, or `Esc`:** nothing changes.
+
+To resize, drag a tiled window's edge. This moves the boundary with its neighbour; other tiles keep their size.
+
+Dropping on another monitor works the same way; the one under the cursor counts.
 
 ## Configuration
 
@@ -95,7 +133,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Cosmic
 
 | Setting | Default | Description |
 | --- | ---: | --- |
-| Gap between windows (`InnerGap`) | `8 px` | Space between the two children of each split. |
+| Gap between windows (`InnerGap`) | `8 px` | Space between neighbouring tiles. |
 | Gap around screen edges (`OuterGap`) | `8 px` | Space between the outer edge of the tiling area and the usable screen area. |
 | Start every workspace with tiling on (`TileByDefault`) | Off | If enabled, newly created workspace states start with tiling enabled. |
 | Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window resource classes that should never be tiled. |
@@ -119,9 +157,9 @@ The match is against the window's `resourceClass`, not its title. The script com
 
 ## How it works
 
-The script maintains a binary space partitioning (BSP) tree for each pair of virtual desktop and monitor. A leaf represents a window; a split node divides its available rectangle into two child rectangles. Each split stores an orientation and a ratio, allowing the layout to keep its proportions when the screen changes size or a user resizes a window.
+The script keeps a tree for each pair of virtual desktop and monitor. A leaf is a window; a group is a row or column of two or more leaves or groups, each with a share of its length. Shares let the layout keep its proportions when the screen changes or a window is resized, added or removed. Keyboard moves follow the rules in COSMIC's own compositor ([`tiling/mod.rs`](https://github.com/pop-os/cosmic-comp/blob/master/src/shell/layout/tiling/mod.rs)).
 
-When a new window is tiled, the script normally chooses the active tile as the split target. If that is unavailable, it tries the last-focused tile and then falls back to the largest tile. The initial split is 50/50; its orientation is chosen from the target tile's shape (side-by-side for a wider tile, stacked for a taller tile).
+A new window splits the focused tile in half. If the focused window isn't tiled, it splits the last focused tile, and otherwise the largest one.
 
 The script deliberately leaves several window types floating, including dialogs, transient windows, splash screens, utility windows, popups, special windows, non-resizable/non-movable windows, skip-taskbar windows, and fixed-size windows. Windows on all virtual desktops or on more than one desktop are also not placed in a tiling tree.
 
@@ -132,24 +170,24 @@ cosmic-style-tiling/
 ├── LICENSE
 ├── README.md
 ├── metadata.json
-└── contents/
-    ├── code/
-    │   └── main.js
-    ├── config/
-    │   └── main.xml
-    └── ui/
-        └── config.ui
+├── contents/
+│   ├── code/main.js
+│   ├── config/main.xml
+│   └── ui/config.ui
+├── docs/            design notes
+└── tests/           run with `node --test`; no dependencies
 ```
 
 This repository root is also the KWin package root, so the install command can be run directly from the cloned repository directory.
 
 ## Known limitations
 
-- This is a BSP-style tiler, not a full implementation of every COSMIC desktop feature.
-- There is no layout selector or automatic layout-cycling system; the layout is built from binary splits.
+- No tabbed window stacks: KWin scripts can't create them. Dropping on a tile's middle swaps instead.
+- No moving of whole groups, keyboard resize mode or layout presets.
+- Layouts are not remembered across logout, or when tiling is turned off and on again.
+- When a monitor is unplugged and comes back, its windows are tiled again but may change order.
 - Floating-window matching is based on the exact `resourceClass` value (case-insensitive), not fuzzy matching or window titles.
-- Shortcut defaults can conflict with existing KDE shortcuts and may need to be rebound.
-- The supplied project has not been accompanied by a formal test matrix across Plasma releases, distributions, graphics drivers, or Wayland/X11 sessions.
+- Some default shortcuts must be freed from Plasma first (see Installation).
 
 ## License
 

@@ -171,6 +171,13 @@ test("dropping on its own tile or next to itself changes nothing", () => {
     same(one, { A: [0, 0, 1200, 600] });
 });
 
+test("nudging a window by its titlebar changes nothing", () => {
+    const k = start();
+    k.open("A", "B");
+    k.drag("A", 300, 10);
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
+});
+
 test("Esc during a drag changes nothing", () => {
     const k = stack();
     k.grab("C", 300, 300).cancel();
@@ -198,6 +205,33 @@ test("dragging to another monitor lands where it is dropped", () => {
     assert.deepEqual(k.workspace.outline, { x: 1800, y: 0, width: 600, height: 600 });
     g.drop();
     same(k, { A: [0, 0, 1200, 600], C: [1200, 0, 600, 600], B: [1800, 0, 600, 600] });
+});
+
+test("the cursor decides which monitor a window is dropped on", () => {
+    const k = start({ screens: 2 });
+    k.open("A");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.open("B");
+    k.grab("A", 1300, 300, 1100).drop(); // its centre is still on the first monitor
+    same(k, { A: [1200, 0, 600, 600], B: [1800, 0, 600, 600] });
+    k.grab("A", 1190, 300, 5).drop(); // and now on the second
+    same(k, { A: [0, 0, 1200, 600], B: [1200, 0, 1200, 600] });
+    k.open("C"); // B | C
+    k.workspace.activeScreen = k.workspace.screens[0];
+    k.open("D"); // A | D
+    k.grab("A", 1195, 300, 5).drop();
+    assert.deepEqual([k.rect("D"), k.rect("A")], [[0, 0, 600, 600], [600, 0, 600, 600]]);
+});
+
+test("a drop beats the window's old place on that monitor", () => {
+    const k = start({ screens: 2 });
+    k.open("A", "B", "C");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.press("A", "Toggle"); // second monitor floats
+    k.drag("A", 1500, 300);
+    same(k, { A: [1495, 295, 600, 600], B: [0, 0, 1200, 300], C: [0, 300, 1200, 300] });
+    k.drag("A", 1195, 450);
+    same(k, { A: [600, 0, 600, 600], B: [0, 0, 600, 300], C: [0, 300, 600, 300] });
 });
 
 test("a floating window is not tiled by dragging it", () => {
@@ -268,6 +302,13 @@ test("floating a window and tiling it again keeps its place", () => {
     assert.deepEqual(k.rect("B"), [10, 10, 300, 200]);
     k.press("B", "Float");
     same(k, STACK);
+});
+
+test("floating a window keeps it on its current monitor", () => {
+    const k = start({ screens: 2 });
+    k.open("A");
+    k.press("A", "MoveRight", "Float");
+    assert.deepEqual(k.rect("A"), [1200, 0, 300, 200]);
 });
 
 test("fullscreen keeps the tile reserved", () => {

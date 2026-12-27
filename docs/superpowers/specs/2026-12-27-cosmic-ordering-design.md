@@ -11,12 +11,12 @@ Reference for behaviour: `src/shell/layout/tiling/mod.rs` in pop-os/cosmic-comp.
    - group runs across the direction: wrap that group, window on the side it moved towards;
    - group runs along the direction and is an ancestor of the window's own group: insert there, next to the branch it came out of;
    - own group, a neighbour exists: with exactly two children, enter the neighbour if it is a group, otherwise swap; with more, pair up with the neighbour in a new split, on the near side;
-   - nothing found: go to the monitor in that direction, entering at the near edge.
+   - nothing found: go to the monitor in that direction, entering at the near edge. (COSMIC goes to the next workspace instead along the workspace axis; Plasma's desktops have no such axis.)
 3. **Drag and drop**, with KWin's outline showing the exact result:
    - middle third of a tile (both axes): swap (COSMIC stacks here; KWin scripts can't make tabs);
    - otherwise the nearest side: split that tile;
    - within 32 px of that side: insert at that boundary in the enclosing row/column, or along the whole edge of the layout when there is nothing beyond;
-   - Esc, or dropping on the window's own tile: nothing changes.
+   - Esc, or dropping on the window's own tile: nothing changes. (Its own left, right and bottom sides still work as edges, so a tile can be pulled out to the screen edge it touches.)
 4. **Places are kept.** Fullscreen keeps the tile reserved. A minimised or floated window returns to its old position and share if its row/column or its neighbour is still there.
 5. **Shortcuts.** COSMIC's defaults stay. The README explains freeing the ones Plasma owns.
 

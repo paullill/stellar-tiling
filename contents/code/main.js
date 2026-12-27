@@ -339,7 +339,6 @@ function isAttached(s, node) {
 // Put a leaf back in its old group, reviving the group if it dissolved around a sibling.
 function restorePlace(s, back) {
     const group = back.group;
-    let idx = back.idx;
     if (!isAttached(s, group)) {
         if (!isAttached(s, back.sibling)) return null;
         replaceNode(s, back.sibling, group);
@@ -347,38 +346,39 @@ function restorePlace(s, back) {
         group.children = [back.sibling];
         group.shares = [1];
     }
-    insertAt(group, Math.min(idx, group.children.length), back.leaf, back.share);
+    insertAt(group, Math.min(back.idx, group.children.length), back.leaf, back.share);
     return back.leaf;
 }
 
 // Add a window to a space it isn't tiled in yet.
 function tile(s, info, opts) {
-    const back = info.back, enter = info.enter;
-    info.back = info.enter = null;
+    const back = info.back;
+    info.back = null;
     computeRects(s);
+    const drop = opts.atCursor && dropAt(s, null, workspace.cursorPos);
+    if (s.root && (drop || opts.enter)) {
+        const leaf = { type: "leaf", id: info.id, parent: null, rect: null };
+        if (drop) applyDrop(s, leaf, drop);
+        else wrap(s, s.root, leaf, isRow(opts.enter), !isBackward(opts.enter));
+        return leaf;
+    }
     if (back && back.key === s.key) {
         const leaf = restorePlace(s, back);
         if (leaf) return leaf;
-    }
-    const drop = opts.atCursor && dropAt(s, null, workspace.cursorPos);
-    if (s.root && (drop || enter)) {
-        const leaf = { type: "leaf", id: info.id, parent: null, rect: null };
-        if (drop) applyDrop(s, leaf, drop);
-        else wrap(s, s.root, leaf, isRow(enter), !isBackward(enter));
-        return leaf;
     }
     return insertLeaf(s, info.id, pickTarget(s, info, opts));
 }
 
 // Put a window where it belongs (tiled in a space, or floating).
-// opts: restore (put back pre-tiling geometry when un-tiling), largest, atCursor, noLayout
+// opts: restore (put back pre-tiling geometry when un-tiling), largest, noLayout
+//       space (tile it there, whatever monitor KWin has it on), with atCursor or enter: "left" etc.
 function sync(w, opts) {
     opts = opts || {};
     if (!w) return;
     const info = infos.get(idOf(w));
     if (!info || info.drag) return;
 
-    const want = wantedSpace(info);
+    const want = opts.space || wantedSpace(info);
     const have = info.key ? spaces.get(info.key) : null;
     if (want === have) return;
 
@@ -389,7 +389,12 @@ function sync(w, opts) {
         info.key = null;
         if (!opts.noLayout) layout(have);
         if (!want && opts.restore) {
-            if (info.floatGeom && !w.deleted) w.frameGeometry = info.floatGeom;
+            const g = info.floatGeom;
+            if (g && !contains(w.output.geometry, center(g))) { // from another monitor: only the size still fits
+                g.x = w.frameGeometry.x;
+                g.y = w.frameGeometry.y;
+            }
+            if (g && !w.deleted) w.frameGeometry = g;
             info.floatGeom = null;
         }
     }
@@ -408,7 +413,7 @@ function track(w) {
     const id = idOf(w);
     let info = infos.get(id);
     if (info) return info;
-    info = { win: w, id: id, key: null, leaf: null, userFloat: false, floatGeom: null, drag: null, back: null, enter: null };
+    info = { win: w, id: id, key: null, leaf: null, userFloat: false, floatGeom: null, drag: null, back: null };
     infos.set(id, info);
     on(w, "minimizedChanged", () => sync(w));
     on(w, "fullScreenChanged", () => {
@@ -468,6 +473,8 @@ function dropAt(s, leaf, p) {
         return { split: hit, horizontal: horizontal, before: before };
     }
 
+    if (hit === leaf && !horizontal && before) return null; // where the titlebar is: just a nudge
+
     // At the side: find the row or column that has a boundary here.
     let n = hit;
     while (n.parent) {
@@ -525,14 +532,20 @@ outlineTimer.interval = 0;
 outlineTimer.singleShot = true;
 outlineTimer.timeout.connect(showOutline);
 
-function showOutline() {
-    if (!dragged || dragged.userFloat || !isTileable(dragged.win)) return;
-    const p = workspace.cursorPos;
-    const out = arr(workspace.screens).find(o => contains(o.geometry, p));
+// The tiled space under the cursor, if this window can be dropped there.
+function dropSpace(info) {
+    const w = info.win;
+    if (info.userFloat || w.fullScreen || !windowSpace(w) || !isTileable(w)) return null;
+    const out = arr(workspace.screens).find(o => contains(o.geometry, workspace.cursorPos));
     const s = out && getSpace(workspace.currentDesktop, out);
-    if (!s || !s.tiling || !computeRects(s)) return;
+    return s && s.tiling ? s : null;
+}
+
+function showOutline() {
+    const s = dragged && dropSpace(dragged);
+    if (!s || !computeRects(s)) return;
     const leaf = dragged.key === s.key ? dragged.leaf : null;
-    const drop = dropAt(s, leaf, p);
+    const drop = dropAt(s, leaf, workspace.cursorPos);
     if (drop) workspace.showOutline(previewDrop(s, leaf, drop));
     else workspace.hideOutline();
 }
@@ -553,16 +566,25 @@ function dragEnd(info) {
     if (!drag) return;
 
     const s = info.leaf ? spaces.get(info.key) : null;
-    if (!s || windowSpace(w) !== s) { sync(w, { atCursor: true }); return; }
-
     const g = rect(w.frameGeometry);
-    if (drag.resize) {
-        resizeFromGeometry(s, info.leaf, drag.start, g);
-    } else if (g.x !== drag.start.x || g.y !== drag.start.y) { // back at the start = cancelled with Esc
-        computeRects(s);
-        const drop = dropAt(s, info.leaf, workspace.cursorPos);
-        if (drop) applyDrop(s, info.leaf, drop);
+    const moved = !drag.resize && (g.x !== drag.start.x || g.y !== drag.start.y); // not cancelled with Esc
+    const target = moved ? dropSpace(info) : null;
+
+    if (target) {
+        if (target === s) {
+            computeRects(s);
+            const drop = dropAt(s, info.leaf, workspace.cursorPos);
+            if (drop) applyDrop(s, info.leaf, drop);
+            layout(s);
+        } else {
+            sync(w, { space: target, atCursor: true });
+        }
+        // KWin goes by the window's centre, but the outline follows the cursor.
+        workspace.sendClientToScreen(w, arr(workspace.screens).find(o => o.name === target.outputName));
+        return;
     }
+    if (!s || windowSpace(w) !== s) { sync(w); return; }
+    if (drag.resize) resizeFromGeometry(s, info.leaf, drag.start, g);
     layout(s);
 }
 
@@ -655,9 +677,11 @@ function moveDir(dir) {
         .map(o => ({ rect: rect(o.geometry), item: o }));
     const target = pickInDirection(rect(out.geometry), outs, dir);
     if (!target) return;
-    if (info) info.enter = dir;
+    if (info && info.leaf) {
+        const s = getSpace(workspace.currentDesktop, target);
+        if (s.tiling) sync(a, { space: s, enter: dir });
+    }
     workspace.sendClientToScreen(a, target);
-    if (info) info.enter = null;
 }
 
 function toggleOrientation() {
