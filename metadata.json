@@ -1,7 +1,7 @@
 {
     "KPlugin": {
         "Name": "Stellar Tiling",
-        "Description": "Auto-tiling like the COSMIC desktop: toggle per workspace, move windows anywhere by keyboard or drag and drop, resize to adjust.",
+        "Description": "Auto-tiling like the COSMIC desktop: move windows anywhere by keyboard or drag and drop, resize to adjust, toggle per window or workspace. Pure AI slop.",
         "Icon": "preferences-system-windows-script",
         "Authors": [
             {

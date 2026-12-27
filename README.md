@@ -4,6 +4,8 @@ A COSMIC-inspired automatic tiling script for **KDE Plasma 6 / KWin 6**. New win
 
 The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KDE without replacing KWin or installing a separate window manager.
 
+> **This is pure AI slop.** Everything added on top of the original script was written by Claude: the code, the tests and this README. paullill said what it should do and tried it out. It works, but judge it accordingly.
+>
 > Stellar Tiling is based on [Cosmic-style Tiling](https://github.com/cyb3rl00m/cosmic-style-tiling) by cyb3rl00m. It replaces the two-way splits with COSMIC's rows, columns and window ordering, and installs separately.
 >
 > This is an independent community project inspired by the tiling workflow in the COSMIC desktop. It is not affiliated with or endorsed by System76 or the COSMIC project.
