@@ -75,6 +75,7 @@ function start(opts = {}) {
                 },
                 moveTo(out) { // KWin also puts the window on the desktop that monitor shows
                     if (w.output === out) return;
+                    if (w.tile && w.desktops[0] !== workspace.currentDesktopForScreen(out)) return; // can't snap on another desktop
                     w.output = out;
                     w.desktops = [workspace.currentDesktopForScreen(out)];
                     w.outputChanged.emit();

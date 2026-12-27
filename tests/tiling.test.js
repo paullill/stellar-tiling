@@ -251,6 +251,43 @@ test("with separate desktops per monitor, windows go to the desktop that is show
     assert.equal(k.workspace.activeWindow, k.wins.B); // not C, which can't be seen
 });
 
+test("with separate desktops per monitor, Plasma's Meta+arrows do the same", () => {
+    const k = start({ screens: 2 });
+    k.desktopOn.set(k.workspace.screens[1], k.desktop2);
+    k.open("A", "B");
+    k.snap("B", "right");
+    assert.deepEqual([k.wins.B.output.name, k.wins.B.desktops[0].id], ["S1", "d2"]); // not on a hidden desktop
+    same(k, { A: [0, 0, 1200, 600], B: [1200, 0, 1200, 600] });
+    k.snap("B", "left");
+    assert.deepEqual([k.wins.B.output.name, k.wins.B.desktops[0].id], ["S0", "d1"]);
+});
+
+test("with separate desktops per monitor, a window KWin is moving isn't held back", () => {
+    const k = start({ screens: 2 });
+    const [, two] = k.workspace.screens, w = () => k.wins.B;
+    k.desktopOn.set(two, k.desktop2);
+    k.open("A", "B", "C"); // A | (B / C)
+    // KWin changes the desktop at once, but the monitor only when the app has redrawn
+    const asked = w().frameGeometry;
+    w().desktops = [k.desktop2];
+    w().desktopsChanged.emit();
+    k.close("C"); // something else changes the layout meanwhile
+    assert.equal(w().frameGeometry, asked);
+    w().output = two;
+    w().outputChanged.emit();
+    same(k, { A: [0, 0, 1200, 600], B: [1200, 0, 1200, 600] });
+});
+
+test("a window sent to a desktop that another monitor shows leaves its tile", () => {
+    const k = start({ screens: 2 });
+    k.desktopOn.set(k.workspace.screens[1], k.desktop2);
+    k.open("A", "B");
+    k.wins.B.desktops = [k.desktop2]; // but it stays on this monitor, where that desktop is hidden
+    k.wins.B.desktopsChanged.emit();
+    k.tick();
+    assert.deepEqual(k.rect("A"), [0, 0, 1200, 600]);
+});
+
 test("shortcuts leave fullscreen windows and untiled workspaces alone", () => {
     const k = stack();
     k.wins.C.frameGeometry = { x: 0, y: 0, width: 1200, height: 600 };

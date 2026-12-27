@@ -85,6 +85,9 @@ const spaces = new Map();   // key -> space
 const infos = new Map();    // window id -> info
 // KWin doesn't say when the usable screen area changes, so look at the panels, once they have settled.
 const panelTimer = timer(200, relayoutAll);
+const leavingTimer = timer(500, () => { // it only changed desktop after all
+    for (const info of infos.values()) if (info.leaving) { info.leaving = false; sync(info.win); }
+});
 let dragged = null;         // info of the window being moved right now
 
 function spaceKey(desktop, output) { return desktop.id + "|" + output.name; }
@@ -324,7 +327,7 @@ function applyGeometry(leaf) {
     const info = infos.get(leaf.id);
     if (!info) return;
     const w = info.win;
-    if (w.deleted || w.fullScreen || info.maximized || info.drag) return;
+    if (w.deleted || w.fullScreen || info.maximized || info.drag || info.leaving) return;
     const r = leaf.rect;
     try { if (w.tile) w.tile = null; } catch (e) { /* not tiled by KWin */ }
     try { if (w.maximizable) w.setMaximize(false, false); } catch (e) { /* ignore */ }
@@ -389,7 +392,7 @@ function sync(w, opts) {
     opts = opts || {};
     if (!w) return;
     const info = infos.get(idOf(w));
-    if (!info || info.drag || info.moving) return;
+    if (!info || info.drag || info.moving || info.leaving) return;
 
     const want = opts.space !== undefined ? opts.space : wantedSpace(info);
     const have = info.key ? spaces.get(info.key) : null;
@@ -475,16 +478,23 @@ function track(w) {
     let info = infos.get(id);
     if (info) return info;
     info = { win: w, id: id, key: null, leaf: null, userFloat: false, floatGeom: null, drag: null, place: null,
-        moving: false, maximized: false, above: false };
+        moving: false, leaving: false, maximized: false, above: false };
     infos.set(id, info);
     on(w, "minimizedChanged", () => sync(w, { keepMaximized: true }));
     on(w, "fullScreenChanged", () => {
         sync(w);
         if (info.leaf) layout(spaces.get(info.key));
     });
-    on(w, "desktopsChanged", () => sync(w));
+    on(w, "desktopsChanged", () => {
+        // With separate desktops per monitor, KWin moves a window to another monitor in two steps: the desktop
+        // at once, the monitor when the app has redrawn. Laying it out in between would hold it back.
+        const id = arr(w.desktops).length === 1 && arr(w.desktops)[0].id;
+        info.leaving = !info.moving && desktopOn(w.output).id !== id && arr(workspace.screens).some(o => desktopOn(o).id === id);
+        if (info.leaving) leavingTimer.start();
+        else sync(w);
+    });
     if (w.dock) on(w, "frameGeometryChanged", () => panelTimer.start());
-    on(w, "outputChanged", () => sync(w));
+    on(w, "outputChanged", () => { info.leaving = false; sync(w); });
     on(w, "maximizedChanged", () => {
         info.maximized = !!w.maximizeMode;
         if (info.leaf) layout(spaces.get(info.key));
@@ -494,6 +504,7 @@ function track(w) {
         // Plasma's own Meta+arrows put a window on half the screen. For a tile that means: move it that way.
         if (!w.tile || !info.leaf || info.drag) return;
         const r = w.tile.relativeGeometry;
+        w.tile = null; // while snapped, KWin wouldn't take it to a monitor that shows another desktop
         moveDir(r.width < 1 ? (r.x > 0 ? "right" : "left") : (r.y > 0 ? "down" : "up"));
         if (info.leaf) layout(spaces.get(info.key));
     });
@@ -920,6 +931,7 @@ for (const dir of Object.keys(KEYS)) {
 return function stop() {
     if (dragged) endDrag();
     panelTimer.stop();
+    leavingTimer.stop();
     connections.forEach(disconnect);
 };
 }
