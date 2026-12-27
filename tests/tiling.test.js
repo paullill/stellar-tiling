@@ -247,6 +247,14 @@ test("with separate desktops per monitor, windows go to the desktop that is show
     k.workspace.activeScreen = one;
     k.drag("A", 2300, 300);
     assert.deepEqual([k.rect("A"), k.rect("B"), k.rect("C")], [[1800, 0, 600, 600], [1200, 0, 600, 600], [1200, 0, 1200, 600]]);
+    k.press("A", "FocusWindowLeft");
+    assert.equal(k.workspace.activeWindow, k.wins.B); // not C, which can't be seen
+    k.workspace.activeScreen = one;
+    k.open("D"); // on the first monitor, which shows another desktop
+    k.press("B", "FocusWindowLeft");
+    assert.equal(k.workspace.activeWindow, k.wins.D);
+    k.press("D", "FocusWindowRight");
+    assert.equal(k.workspace.activeWindow, k.wins.B);
 });
 
 test("with separate desktops per monitor, Plasma's Meta+arrows do the same", () => {

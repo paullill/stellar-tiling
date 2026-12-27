@@ -800,6 +800,27 @@ function pickInDirection(from, items, dir) {
     return best;
 }
 
+// Plasma has these too, but it looks for the active window's desktop on every monitor. With separate
+// desktops per monitor that misses the windows you see there, or finds hidden ones.
+function isFocusCandidate(w) {
+    if (!w || w.deleted || w.minimized || w.specialWindow) return false;
+    if (!(w.normalWindow || w.dialog)) return false;
+    if (w.onAllDesktops) return true;
+    const cur = desktopOn(w.output);
+    return arr(w.desktops).some(d => d.id === cur.id);
+}
+
+function focusDir(dir) {
+    const a = workspace.activeWindow;
+    const cands = arr(workspace.stackingOrder)
+        .filter(w => w !== a && isFocusCandidate(w))
+        .map(w => ({ rect: rect(w.frameGeometry), item: w }));
+    if (!cands.length) return;
+    if (!a) { workspace.activeWindow = cands[cands.length - 1].item; return; }
+    const t = pickInDirection(rect(a.frameGeometry), cands, dir);
+    if (t) workspace.activeWindow = t;
+}
+
 function moveDir(dir) {
     const a = workspace.activeWindow;
     if (!a || a.fullScreen) return;
@@ -896,6 +917,7 @@ shortcut("Orientation", "Toggle split orientation", "Meta+O", toggleOrientation)
 const KEYS = { left: "Left", right: "Right", up: "Up", down: "Down" };
 for (const dir of Object.keys(KEYS)) {
     const k = KEYS[dir];
+    shortcut("FocusWindow" + k, "Focus window " + dir, "Meta+Alt+" + k, () => focusDir(dir));
     shortcut("Move" + k, "Move window " + dir, "Meta+Shift+" + k, () => moveDir(dir));
 }
 

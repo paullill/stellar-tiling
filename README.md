@@ -20,7 +20,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Floating windows stay on top** of the tiles.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
 - **Resize to rebalance:** resize a tiled window and its neighbour follows as you drag.
-- **Directional keyboard control:** move windows in the four cardinal directions.
+- **Directional keyboard control:** focus or move windows in the four cardinal directions.
 - **Floating windows:** temporarily exclude the active window from tiling, or exclude applications by window class.
 - **Configurable spacing:** set the gap between tiles and the gap around the usable screen area.
 - **Multi-monitor aware:** the layout and enabled/disabled state are tracked separately for each monitor and virtual desktop.
@@ -73,6 +73,16 @@ Disable the script in **System Settings → Window Management → KWin Scripts**
 kpackagetool6 --type=KWin/Script --remove stellartiling
 ```
 
+### Separate virtual desktops per monitor: take over `Meta+Alt+arrows`
+
+Plasma's own `Meta+Alt+arrows` look for the same desktop number on every monitor. If your monitors show different desktops, they skip the windows you see on the other monitor, or jump to hidden ones. Stellar Tiling has its own version that uses the desktop each monitor is showing. With the script enabled, give it the keys once:
+
+```bash
+./focus-shortcuts.sh
+```
+
+`./focus-shortcuts.sh undo` gives them back to Plasma. You can also do it by hand in **System Settings → Keyboard → Shortcuts → Window Management**: the actions are called **Stellar Tiling: Focus window left / right / up / down**.
+
 ### Optional: use COSMIC's shortcuts
 
 Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Meta+Alt+arrows` change focus. In COSMIC, `Meta+arrows` change focus and `Meta+Shift+arrows` move. To get that instead, reassign them:
@@ -82,7 +92,7 @@ Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Met
 
 | Shortcut | Plasma's action | Reassign to |
 | --- | --- | --- |
-| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Switch to Window to the Left / to the Right / Above / Below |
+| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Stellar Tiling: Focus window left / right / up / down |
 | `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Stellar Tiling: Move window left / right |
 
 ## How to use
@@ -97,7 +107,7 @@ Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y`
 | Toggle workspace tiling | `Meta+Shift+Y` | | Turn tiling on or off for the current desktop on the active monitor. |
 | Toggle split orientation | `Meta+O` | `Meta+O` | Turn the focused window's row into a column, or back. |
 | Move a tile | `Meta+arrows` | `Meta+Shift+arrows` (*) | Move the focused window one step in that direction (see below). At the edge of the layout it goes to the next monitor. |
-| Change focus | `Meta+Alt+arrows` | `Meta+arrows` (*) | Focus the closest window in that direction. This is Plasma's own action. |
+| Change focus | `Meta+Alt+arrows` | `Meta+arrows` (*) | Focus the closest window in that direction. Plasma's own action, or ours if you ran `focus-shortcuts.sh`. |
 
 (*) Used by Plasma for something else until you reassign it (see above). `Meta+Shift+↑` / `↓` work right away. Floating windows still snap to half the screen with `Meta+arrows`.
 
@@ -181,6 +191,7 @@ stellar-tiling/
 │       ├── main.qml     loads tiling.qml
 │       └── tiling.qml   runs main.js and draws the outline
 ├── docs/            design notes
+├── focus-shortcuts.sh
 └── tests/           run with `node --test`; no dependencies
 ```
 
