@@ -31,7 +31,8 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Window manager:** KWin 6, using the Plasma 6 KWin JavaScript scripting API.
 - **Distributions:** not tied to CachyOS; it should be usable on Linux distributions that provide KDE Plasma 6 with KWin.
 - **Plasma 5:** not supported.
-- **Wayland and X11:** tested with KWin 6.8 on Wayland. X11 sessions use the same KWin API but have not been tested.
+- **Wayland:** tested with KWin 6.8, with one and two monitors, different monitor sizes and scaling, and shared or separate virtual desktops per monitor.
+- **X11 session:** the main features were tested with KWin 6.7 on one monitor. The outline is drawn behind the dragged window there.
 
 There are no additional application-level runtime dependencies. For command-line installation, `kpackagetool6` must be available; alternatively, use the KWin Scripts page in System Settings.
 
@@ -191,6 +192,7 @@ This repository root is also the KWin package root, so the install command can b
 - No moving of whole groups, keyboard resize mode or layout presets.
 - Layouts are not remembered across logout, or when the script is reloaded.
 - An app that refuses to get as small as its tile overlaps its neighbour.
+- KDE Activities are not supported: windows on another activity still take up their tiles.
 
 ## License
 
