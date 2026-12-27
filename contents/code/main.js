@@ -63,10 +63,7 @@ function on(obj, sig, fn) {
     connections.push([obj, sig, fn]);
 }
 function osd(text, icon) {
-    try {
-        callDBus("org.kde.plasmashell", "/org/kde/osdService", "org.kde.osdService",
-                 "showText", icon, text);
-    } catch (e) { /* OSD is optional */ }
+    callDBus("org.kde.plasmashell", "/org/kde/osdService", "org.kde.osdService", "showText", icon, text);
 }
 
 // ───────────────────────── state ─────────────────────────
@@ -140,10 +137,7 @@ function spaceArea(s) {
 // Windows that should never be tiled (dialogs, popups, fixed-size, etc.)
 function isTileable(w) {
     if (!w || w.deleted) return false;
-    if (!w.normalWindow) return false;
-    if (w.transient || w.dialog || w.splash || w.utility || w.popupWindow || w.specialWindow) return false;
-    if (!w.resizeable || !w.moveable) return false;
-    if (w.skipTaskbar) return false;
+    if (!w.normalWindow || w.transient || w.skipTaskbar || !w.resizeable || !w.moveable) return false;
     const min = w.minSize, max = w.maxSize;
     if (min && max && max.width > 0 && max.height > 0 &&
         min.width === max.width && min.height === max.height) return false;
@@ -194,9 +188,9 @@ function replaceNode(s, oldNode, newNode) {
     else p.children[p.children.indexOf(oldNode)] = newNode;
 }
 
-// Add `node` to a group. By default it gets an equal part; the others shrink to make room.
-function insertAt(group, idx, node, share) {
-    if (share === undefined) share = 1 / (group.children.length + 1);
+// Add `node` to a group. It gets an equal part; the others shrink to make room.
+function insertAt(group, idx, node) {
+    const share = 1 / (group.children.length + 1);
     group.shares = group.shares.map(x => x * (1 - share));
     group.shares.splice(idx, 0, share);
     group.children.splice(idx, 0, node);
@@ -329,8 +323,8 @@ function applyGeometry(leaf) {
     const w = info.win;
     if (w.deleted || w.fullScreen || info.maximized || info.drag || info.leaving) return;
     const r = leaf.rect;
-    try { if (w.tile) w.tile = null; } catch (e) { /* not tiled by KWin */ }
-    try { if (w.maximizable) w.setMaximize(false, false); } catch (e) { /* ignore */ }
+    if (w.tile) w.tile = null;
+    if (w.maximizable) w.setMaximize(false, false);
     w.frameGeometry = {
         x: Math.round(r.x),
         y: Math.round(r.y),
@@ -473,7 +467,7 @@ function returnWindows() {
 }
 
 function track(w) {
-    if (!w) return null;
+    if (!w.normalWindow && !w.dialog && !w.dock) return null; // menus, tooltips, ...
     const id = idOf(w);
     let info = infos.get(id);
     if (info) return info;
@@ -519,11 +513,7 @@ function track(w) {
 }
 
 function untrack(w) {
-    let info = null;
-    try { info = infos.get(idOf(w)); } catch (e) { /* ignore */ }
-    if (!info) {
-        for (const i of infos.values()) if (i.win === w) { info = i; break; }
-    }
+    const info = infos.get(idOf(w));
     if (!info) return;
     if (dragged === info) endDrag();
     if (info.place) detach(info.place.space, info.place.leaf);
@@ -810,29 +800,11 @@ function pickInDirection(from, items, dir) {
     return best;
 }
 
-function isFocusCandidate(w) {
-    if (!w || w.deleted || w.minimized || w.specialWindow) return false;
-    if (!(w.normalWindow || w.dialog)) return false;
-    if (w.onAllDesktops) return true;
-    const cur = desktopOn(w.output);
-    return arr(w.desktops).some(d => d.id === cur.id);
-}
-
-function focusDir(dir) {
-    const a = workspace.activeWindow;
-    const cands = arr(workspace.stackingOrder)
-        .filter(w => w !== a && isFocusCandidate(w))
-        .map(w => ({ rect: rect(w.frameGeometry), item: w }));
-    if (!cands.length) return;
-    if (!a) { workspace.activeWindow = cands[cands.length - 1].item; return; }
-    const t = pickInDirection(rect(a.frameGeometry), cands, dir);
-    if (t) workspace.activeWindow = t;
-}
-
 function moveDir(dir) {
     const a = workspace.activeWindow;
     if (!a || a.fullScreen) return;
     const info = track(a);
+    if (!info) return;
 
     if (info.leaf) {
         const s = spaces.get(info.key);
@@ -924,7 +896,6 @@ shortcut("Orientation", "Toggle split orientation", "Meta+O", toggleOrientation)
 const KEYS = { left: "Left", right: "Right", up: "Up", down: "Down" };
 for (const dir of Object.keys(KEYS)) {
     const k = KEYS[dir];
-    shortcut("Focus" + k, "Focus window " + dir, "Meta+" + k, () => focusDir(dir));
     shortcut("Move" + k, "Move window " + dir, "Meta+Shift+" + k, () => moveDir(dir));
 }
 

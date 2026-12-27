@@ -20,7 +20,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Floating windows stay on top** of the tiles.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
 - **Resize to rebalance:** resize a tiled window and its neighbour follows as you drag.
-- **Directional keyboard control:** focus or move windows in the four cardinal directions.
+- **Directional keyboard control:** move windows in the four cardinal directions.
 - **Floating windows:** temporarily exclude the active window from tiling, or exclude applications by window class.
 - **Configurable spacing:** set the gap between tiles and the gap around the usable screen area.
 - **Multi-monitor aware:** the layout and enabled/disabled state are tracked separately for each monitor and virtual desktop.
@@ -75,14 +75,14 @@ kpackagetool6 --type=KWin/Script --remove stellartiling
 
 ### Optional: use COSMIC's shortcuts
 
-Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Meta+Alt+arrows` change focus. In COSMIC, `Meta+arrows` change focus and `Meta+Shift+arrows` move. To get that instead, take the keys over from Plasma:
+Everything works with Plasma's own shortcuts: `Meta+arrows` move a tile and `Meta+Alt+arrows` change focus. In COSMIC, `Meta+arrows` change focus and `Meta+Shift+arrows` move. To get that instead, reassign them:
 
 1. Open **System Settings → Keyboard → Shortcuts** and select **Window Management** (KWin).
 2. For each action below, set the shortcut again and choose to reassign it when Plasma reports the conflict.
 
 | Shortcut | Plasma's action | Reassign to |
 | --- | --- | --- |
-| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Stellar Tiling: Focus window left / right / up / down |
+| `Meta+←` / `→` / `↑` / `↓` | Quick Tile Window | Switch to Window to the Left / to the Right / Above / Below |
 | `Meta+Shift+←` / `→` | Move Window to Previous / Next Screen | Stellar Tiling: Move window left / right |
 
 ## How to use
@@ -97,7 +97,7 @@ Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y`
 | Toggle workspace tiling | `Meta+Shift+Y` | | Turn tiling on or off for the current desktop on the active monitor. |
 | Toggle split orientation | `Meta+O` | `Meta+O` | Turn the focused window's row into a column, or back. |
 | Move a tile | `Meta+arrows` | `Meta+Shift+arrows` (*) | Move the focused window one step in that direction (see below). At the edge of the layout it goes to the next monitor. |
-| Change focus | `Meta+Alt+arrows` | `Meta+arrows` (*) | Focus the closest window in that direction. |
+| Change focus | `Meta+Alt+arrows` | `Meta+arrows` (*) | Focus the closest window in that direction. This is Plasma's own action. |
 
 (*) Used by Plasma for something else until you reassign it (see above). `Meta+Shift+↑` / `↓` work right away. Floating windows still snap to half the screen with `Meta+arrows`.
 
