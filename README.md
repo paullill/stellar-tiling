@@ -13,7 +13,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Automatic tiling:** a new window splits the focused tile along its longer side.
 - **Rows and columns of any length:** three windows side by side are three equal columns, and stay in proportion when one is added or closed.
 - **Move windows anywhere:** by keyboard, step a window along its row, out into its own column, or into a neighbouring group.
-- **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag.
+- **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag, and an outline marks where the window will land.
 - **Windows keep their place:** minimised, floated and fullscreen windows come back where they were, and so does the whole layout of a monitor that was unplugged.
 - **Floating windows stay on top** of the tiles.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
@@ -116,7 +116,7 @@ Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y`
 
 ### Mouse interaction
 
-Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go, and the window you are holding takes its new size:
+Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go, with a blue outline where yours will land:
 
 - **On a tile's side:** share that tile, on that side.
 - **Close to a tile's side** (within 32 px)**:** go between the two tiles there, or along the whole edge of the screen if there is nothing beyond.
@@ -171,9 +171,12 @@ cosmic-style-tiling/
 ├── README.md
 ├── metadata.json
 ├── contents/
-│   ├── code/main.js
+│   ├── code/main.js     the tiling itself
 │   ├── config/main.xml
-│   └── ui/config.ui
+│   └── ui/
+│       ├── config.ui    settings dialog
+│       ├── main.qml     loads tiling.qml
+│       └── tiling.qml   runs main.js and draws the outline
 ├── docs/            design notes
 └── tests/           run with `node --test`; no dependencies
 ```
@@ -188,5 +191,7 @@ This repository root is also the KWin package root, so the install command can b
 - An app that refuses to get as small as its tile overlaps its neighbour.
 
 ## License
+
+Copyright (C) paullill. Based on [Cosmic-style Tiling 1.0](https://github.com/cyb3rl00m/cosmic-style-tiling), copyright (C) cyb3rl00m.
 
 Licensed under **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE) for the full license text.

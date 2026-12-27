@@ -335,15 +335,16 @@ test("Esc during a drag changes nothing", () => {
 // Every window except the dragged one
 const others = (k, id) => Object.fromEntries(Object.entries(k.layout()).filter(e => e[0] !== id));
 
-test("while dragging, the other windows already make room", () => {
-    for (const [x, y] of [[300, 300], [100, 300], [300, 595], [1195, 450], [5, 300], [900, 5], [595, 300], [900, 100]]) {
+test("while dragging, the other windows make room and an outline marks the spot", () => {
+    for (const [x, y] of [[300, 300], [100, 300], [300, 595], [1195, 450], [5, 300], [900, 5], [595, 300], [900, 100], [900, 450]]) {
         const k = stack();
         const g = k.grab("C", x, y);
-        const during = others(k, "C"), [left, top, width, height] = k.rect("C");
-        assert.ok(x >= left && x < left + width && y >= top && y < top + height); // stays in the user's hand
+        const during = others(k, "C"), outline = k.shown.outline;
+        assert.deepEqual(k.rect("C"), [x - 5, y - 5, 600, 300]); // the dragged window itself doesn't change
         g.drop();
         assert.deepEqual(during, others(k, "C"), `at ${x},${y}`);
-        assert.deepEqual([width, height], k.rect("C").slice(2), `at ${x},${y}`); // and has its new size
+        assert.deepEqual(outline, k.rect("C"), `at ${x},${y}`);
+        assert.equal(k.shown.outline, null);
     }
 });
 
@@ -360,21 +361,21 @@ test("the preview follows the cursor and goes back when there is nothing to do",
     same(k, STACK);
 });
 
-test("the dragged window has its floating size where it can't be tiled", () => {
+test("no outline where the window can't be tiled", () => {
     const k = start({ screens: 2 });
     k.open("A", "B");
     k.workspace.activeScreen = k.workspace.screens[1];
-    const g = k.grab("B", 300, 100);
-    assert.deepEqual(k.rect("B").slice(2), [1200, 300]);
-    g.over(1800, 300); // an empty monitor: it would fill it
-    assert.deepEqual(k.rect("B").slice(2), [1200, 600]);
+    const g = k.grab("B", 1800, 300); // an empty monitor: it would fill it
+    assert.deepEqual(k.shown.outline, [1200, 0, 1200, 600]);
     k.press("B", "ToggleWorkspace"); // now nothing is tiled there
     g.over(1900, 300);
-    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
+    assert.equal(k.shown.outline, null);
+    assert.deepEqual(k.rect("B").slice(2), [600, 600]);
     g.over(300, 100);
+    assert.notEqual(k.shown.outline, null);
     g.sweep(1900, 300); // let go before the preview catches up
     g.drop();
-    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
+    assert.deepEqual([k.shown.outline, k.rect("B").slice(2)], [null, [300, 200]]);
 });
 
 test("a window dragged in from an untiled monitor remembers its floating size", () => {
@@ -389,12 +390,16 @@ test("a window dragged in from an untiled monitor remembers its floating size", 
     assert.deepEqual(k.rect("B").slice(2), [300, 200]);
 });
 
-test("Esc after the dragged window was resized", () => {
+test("disabling the script leaves nothing running", () => {
     const k = stack();
-    const g = k.grab("C", 1195, 450);
-    assert.deepEqual(k.rect("C").slice(2), [400, 600]);
-    g.cancel();
-    same(k, STACK);
+    k.grab("C", 300, 300);
+    k.stop();
+    assert.equal(k.shown.outline, null);
+    assert.equal(k.options.electricBorderTiling, true);
+    const signals = [k.workspace, k.options, ...Object.values(k.wins)]
+        .flatMap(o => Object.values(o)).filter(v => v && typeof v.count === "function");
+    assert.ok(signals.length > 30);
+    assert.equal(signals.reduce((n, s) => n + s.count(), 0), 0);
 });
 
 test("windows don't move for places the cursor only passes over", () => {

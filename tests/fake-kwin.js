@@ -8,7 +8,12 @@ const SOURCE = fs.readFileSync(path.join(__dirname, "../contents/code/main.js"),
 
 function signal() {
     const fns = [];
-    return { connect: f => fns.push(f), emit: (...a) => fns.forEach(f => f(...a)) };
+    return {
+        connect: f => fns.push(f),
+        disconnect: f => fns.splice(fns.indexOf(f), 1),
+        emit: (...a) => fns.slice().forEach(f => f(...a)),
+        count: () => fns.length
+    };
 }
 const inside = (r, p) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 
@@ -27,7 +32,6 @@ function start(opts = {}) {
         screens, desktops: [desktop, desktop2], currentDesktop: desktop, activeScreen: screens[0],
         activeWindow: null, cursorPos: { x: 0, y: 0 },
         panelHeight: 0, screensChanged: signal(), currentDesktopChanged: signal(), windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(),
-        windowList: () => Object.values(wins),
         clientArea: (_, out) => Object.assign({}, out.geometry, { height: 600 - workspace.panelHeight }),
         currentDesktopForScreen: out => desktopOn.get(out) || desktop,
         slow: false, // an app that hasn't redrawn yet: the window arrives later
@@ -35,8 +39,9 @@ function start(opts = {}) {
     };
     Object.defineProperty(workspace, "stackingOrder", { get: () => Object.values(wins) });
 
-    vm.runInNewContext(SOURCE, {
-        workspace, options,
+    const shown = { outline: null };
+    const script = vm.runInNewContext(SOURCE + "\n;({ start })", {});
+    const stop = script.start(workspace, options, {
         readConfig: (k, d) => (k in config ? config[k] : d),
         registerShortcut: (name, text, keys, fn) => { shortcuts[name.replace("CosmicTiling", "")] = fn; },
         callDBus: (...call) => {
@@ -44,7 +49,11 @@ function start(opts = {}) {
             Object.assign(config, saved);
             options.configChanged.emit();
         },
-        QTimer: function () { this.timeout = signal(); this.start = () => timers.add(this); this.stop = () => timers.delete(this); }
+        timer(ms, fn) {
+            const t = { timeout: { emit: fn }, start: () => timers.add(t), stop: () => timers.delete(t) };
+            return t;
+        },
+        outline: r => { shown.outline = r && [r.x, r.y, r.width, r.height]; }
     });
 
     function focus(id) { workspace.activeWindow = wins[id]; workspace.windowActivated.emit(wins[id]); }
@@ -177,7 +186,7 @@ function start(opts = {}) {
     // { A: [x, y, width, height], ... }
     const layout = () => Object.fromEntries(Object.keys(wins).sort().map(id => [id, rect(id)]));
 
-    return { workspace, options, wins, saved, desktopOn, desktop2, focus, snap, tick, holdEdge, setPanel, unplug, open, close, set, press, grab, drag, resize, rect, layout };
+    return { workspace, options, shown, stop, wins, saved, desktopOn, desktop2, focus, snap, tick, holdEdge, setPanel, unplug, open, close, set, press, grab, drag, resize, rect, layout };
 }
 
 module.exports = { start };

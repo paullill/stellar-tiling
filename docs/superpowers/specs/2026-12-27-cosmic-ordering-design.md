@@ -12,7 +12,7 @@ Reference for behaviour: `src/shell/layout/tiling/mod.rs` in pop-os/cosmic-comp.
    - group runs along the direction and is an ancestor of the window's own group: insert there, next to the branch it came out of;
    - own group, a neighbour exists: with exactly two children, enter the neighbour if it is a group, otherwise swap; with more, pair up with the neighbour in a new split, on the near side;
    - nothing found: go to the monitor in that direction, entering at the near edge. (COSMIC goes to the next workspace instead along the workspace axis; Plasma's desktops have no such axis.)
-3. **Drag and drop**, previewed live: once the cursor has stayed over a place for 150 ms, the other windows move to where they will be after the drop and the dragged window takes its new size. (First built with KWin's outline, which flickers because KWin hides it on every mouse move.) KWin's own edge snapping pauses over a tiled workspace:
+3. **Drag and drop**, previewed live: once the cursor has stayed over a place for 150 ms, the other windows move to where they will be after the drop, and a blue outline marks where the dragged window will land. (The outline is the script's own window, which is why this is a QML script: KWin's outline flickers, because KWin hides it on every mouse move.) KWin's own edge snapping pauses over a tiled workspace:
    - middle third of a tile (both axes): swap (COSMIC stacks here; KWin scripts can't make tabs);
    - otherwise the nearest side: split that tile;
    - within 32 px of that side: insert at that boundary in the enclosing row/column, or along the whole edge of the layout when there is nothing beyond;

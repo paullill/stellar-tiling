@@ -2,11 +2,18 @@
  * Cosmic-style Tiling — a KWin script for KDE Plasma 6 that mimics
  * COSMIC's auto-tiling (nested rows and columns, per-workspace toggle).
  *
- * Author: cyb3rl00m
+ * Copyright (C) paullill
+ * Based on Cosmic-style Tiling 1.0, Copyright (C) cyb3rl00m
  * License: GPL-3.0-or-later
  */
 
 "use strict";
+
+// Runs the script. `workspace` and `options` are KWin's; main.qml provides the rest:
+//   readConfig(key, default), registerShortcut(name, text, keys, fn), callDBus(service, path, interface, method, ...args),
+//   timer(ms, fn) -> { start, stop }, outline(rect or null)
+// Returns a function that stops everything.
+function start(workspace, options, { readConfig, registerShortcut, callDBus, timer, outline }) {
 
 // ───────────────────────── config ─────────────────────────
 
@@ -35,7 +42,7 @@ function loadConfig() {
 
 // ───────────────────────── helpers ─────────────────────────
 
-const AREA = (typeof KWin !== "undefined" && KWin.MaximizeArea !== undefined) ? KWin.MaximizeArea : 2;
+const AREA = 2; // KWin's MaximizeArea: the screen without panels
 
 function arr(x) { return x ? Array.prototype.slice.call(x) : []; }
 function idOf(w) { return String(w.internalId); }
@@ -44,8 +51,13 @@ function center(r) { return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }
 function contains(r, p) {
     return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 }
+
+// All connections, because KWin doesn't undo them when the script is disabled.
+const connections = [];
 function on(obj, sig, fn) {
-    if (obj && obj[sig] && typeof obj[sig].connect === "function") obj[sig].connect(fn);
+    if (!obj || !obj[sig] || typeof obj[sig].connect !== "function") return;
+    obj[sig].connect(fn);
+    connections.push([obj, sig, fn]);
 }
 function osd(text, icon) {
     try {
@@ -67,6 +79,8 @@ function osd(text, icon) {
 
 const spaces = new Map();   // key -> space
 const infos = new Map();    // window id -> info
+// KWin doesn't say when the usable screen area changes, so look at the panels, once they have settled.
+const panelTimer = timer(200, relayoutAll);
 let dragged = null;         // info of the window being moved right now
 
 function spaceKey(desktop, output) { return desktop.id + "|" + output.name; }
@@ -615,11 +629,10 @@ function layoutPreview(s, leaf, drop) {
     return moved.rect;
 }
 
-// Give the dragged window a new size, with the cursor at the same relative place in it.
+// Give the dragged window its floating size, with the cursor at the same relative place in it.
 function resizeDragged(size) {
     const w = dragged.win, g = w.frameGeometry, p = workspace.cursorPos;
     if (g.width === size.width && g.height === size.height) return;
-    dragged.drag.resized = true;
     w.frameGeometry = {
         x: Math.round(p.x - (p.x - g.x) / g.width * size.width),
         y: Math.round(p.y - (p.y - g.y) / g.height * size.height),
@@ -646,10 +659,7 @@ function sameTarget(a, b) {
 }
 
 // The other windows make room once the cursor has stayed over a place for a moment, like in COSMIC.
-const previewTimer = new QTimer();
-previewTimer.interval = 150;
-previewTimer.singleShot = true;
-previewTimer.timeout.connect(showPreview);
+const previewTimer = timer(150, showPreview);
 
 function showPreview() {
     const drag = dragged.drag, target = dropTarget(dragged);
@@ -658,15 +668,15 @@ function showPreview() {
     if (drag.previewed && drag.previewed !== away) layout(drag.previewed);
     drag.previewed = away;
 
-    let size = dragged.floatGeom || drag.start; // where it can't be tiled
+    let spot = null; // where the window would land
     if (home && away) layoutPreview(home, dragged.leaf, null);
-    else if (home && target.drop) size = layoutPreview(home, dragged.leaf, target.drop);
+    else if (home && target.drop) spot = layoutPreview(home, dragged.leaf, target.drop);
     else if (home) {
         layout(home);
-        if (target.space) size = dragged.leaf.rect;
+        if (target.space) spot = dragged.leaf.rect;
     }
-    if (away) size = layoutPreview(away, null, target.drop);
-    resizeDragged(size);
+    if (away) spot = layoutPreview(away, null, target.drop);
+    outline(spot);
 }
 
 function dragStart(info) {
@@ -676,7 +686,6 @@ function dragStart(info) {
         target: { space: null, drop: null },
         previewed: null, // the other space that is showing a preview
         moved: false,
-        resized: false,
         cancelled: false,
         shares: [], // of the groups around the tile
         snap: [options.electricBorderTiling, options.electricBorderMaximize]
@@ -717,6 +726,7 @@ function endDrag(target) {
     options.electricBorderTiling = drag.snap[0];
     options.electricBorderMaximize = drag.snap[1];
     previewTimer.stop();
+    outline(null);
     dragged.drag = null;
     if (drag.previewed && drag.previewed !== target) layout(drag.previewed);
     dragged = null;
@@ -734,7 +744,7 @@ function dragEnd(info) {
         const target = drag.cancelled || !drag.target.space ? { space: null } : dropTarget(info);
         const out = outputAtCursor();
         const floats = !target.space && !drag.cancelled && drag.moved && out;
-        if (floats && (s || drag.resized)) resizeDragged(info.floatGeom || drag.start);
+        if (floats && s) resizeDragged(info.floatGeom);
         endDrag(target.space);
         if (floats && s) { // leaves its tile, and stays where it was dropped
             info.floatGeom = null;
@@ -748,7 +758,6 @@ function dragEnd(info) {
             if (target.space === s) {
                 if (target.drop) applyDrop(s, info.leaf, target.drop);
             } else {
-                if (!info.floatGeom) info.floatGeom = drag.start; // not the size it had in the preview
                 sync(w, { space: target.space, drop: target.drop });
             }
             layout(target.space);
@@ -812,7 +821,7 @@ function isFocusCandidate(w) {
 
 function focusDir(dir) {
     const a = workspace.activeWindow;
-    const cands = arr(workspace.windowList())
+    const cands = arr(workspace.stackingOrder)
         .filter(w => w !== a && isFocusCandidate(w))
         .map(w => ({ rect: rect(w.frameGeometry), item: w }));
     if (!cands.length) return;
@@ -884,17 +893,11 @@ function toggleTiling() {
 
 loadConfig();
 
-for (const w of arr(workspace.windowList())) track(w);
+for (const w of arr(workspace.stackingOrder)) track(w);
 for (const w of arr(workspace.stackingOrder)) sync(w, { largest: true });
 
 on(workspace, "windowAdded", w => { track(w); sync(w); if (w.dock) panelTimer.start(); });
 on(workspace, "windowRemoved", w => { untrack(w); if (w.dock) panelTimer.start(); });
-
-// KWin doesn't say when the usable screen area changes, so look at the panels, once they have settled.
-const panelTimer = new QTimer();
-panelTimer.interval = 200;
-panelTimer.singleShot = true;
-panelTimer.timeout.connect(relayoutAll);
 
 let inSettings = false;
 on(workspace, "windowActivated", w => {
@@ -908,13 +911,11 @@ on(workspace, "windowActivated", w => {
 on(workspace, "currentDesktopChanged", updateAbove);
 on(workspace, "screensChanged", () => { returnWindows(); relayoutAll(); });
 on(workspace, "virtualScreenGeometryChanged", relayoutAll);
-if (typeof options !== "undefined") {
-    on(options, "configChanged", () => {
-        loadConfig();
-        for (const info of infos.values()) sync(info.win);
-        relayoutAll();
-    });
-}
+on(options, "configChanged", () => {
+    loadConfig();
+    for (const info of infos.values()) sync(info.win);
+    relayoutAll();
+});
 
 function shortcut(name, text, keys, fn) {
     registerShortcut("CosmicTiling" + name, "Cosmic Tiling: " + text, keys, fn);
@@ -930,4 +931,13 @@ for (const dir of Object.keys(KEYS)) {
     const k = KEYS[dir];
     shortcut("Focus" + k, "Focus window " + dir, "Meta+" + k, () => focusDir(dir));
     shortcut("Move" + k, "Move window " + dir, "Meta+Shift+" + k, () => moveDir(dir));
+}
+
+return function stop() {
+    if (dragged) endDrag();
+    panelTimer.stop();
+    for (const [obj, sig, fn] of connections) {
+        try { obj[sig].disconnect(fn); } catch (e) { /* a window that is gone */ }
+    }
+};
 }

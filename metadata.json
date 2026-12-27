@@ -5,7 +5,7 @@
         "Icon": "preferences-system-windows-script",
         "Authors": [
             {
-                "Name": "cyb3rl00m"
+                "Name": "paullill"
             }
         ],
         "Id": "cosmicstyletiling",
@@ -13,8 +13,7 @@
         "License": "GPL-3.0-or-later",
         "EnabledByDefault": false
     },
-    "X-Plasma-API": "javascript",
-    "X-Plasma-MainScript": "code/main.js",
+    "X-Plasma-API": "declarativescript",
     "KPackageStructure": "KWin/Script",
     "X-KDE-ConfigModule": "kwin/effects/configs/kcm_kwin4_genericscripted"
 }
