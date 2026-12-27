@@ -86,7 +86,7 @@ You don't lose moving windows between monitors: moving a window past the last ti
 
 ## How to use
 
-Tiling is **off by default** for each workspace. Press `Meta+Y` to enable it on the current virtual desktop and monitor. When enabled, eligible windows are automatically arranged. Press the same shortcut again to return that workspace to floating-window behavior.
+Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y` to turn it off for the current desktop on the active monitor, and again to turn it back on.
 
 ### Default keyboard shortcuts
 
@@ -135,7 +135,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Cosmic
 | --- | ---: | --- |
 | Gap between windows (`InnerGap`) | `8 px` | Space between neighbouring tiles. |
 | Gap around screen edges (`OuterGap`) | `8 px` | Space between the outer edge of the tiling area and the usable screen area. |
-| Start every workspace with tiling on (`TileByDefault`) | Off | If enabled, newly created workspace states start with tiling enabled. |
+| Start every workspace with tiling on (`TileByDefault`) | On | If turned off, workspaces start floating until you press `Meta+Y`. |
 | Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window resource classes that should never be tiled. |
 
 The graphical controls allow gaps from 0 to 64 pixels. The settings are read by the script when it starts and when KWin reports a configuration change.

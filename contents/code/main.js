@@ -10,7 +10,7 @@
 
 // ───────────────────────── config ─────────────────────────
 
-const CFG = { innerGap: 8, outerGap: 8, tileByDefault: false, floatClasses: [] };
+const CFG = { innerGap: 8, outerGap: 8, tileByDefault: true, floatClasses: [] };
 
 function readBool(key, def) {
     const v = readConfig(key, def);
@@ -25,7 +25,7 @@ function readInt(key, def) {
 function loadConfig() {
     CFG.innerGap = readInt("InnerGap", 8);
     CFG.outerGap = readInt("OuterGap", 8);
-    CFG.tileByDefault = readBool("TileByDefault", false);
+    CFG.tileByDefault = readBool("TileByDefault", true);
     CFG.floatClasses = String(readConfig("FloatClasses", ""))
         .toLowerCase()
         .split(",")

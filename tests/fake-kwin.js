@@ -14,7 +14,7 @@ const inside = (r, p) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y 
 
 // Screens are 1200x600, side by side. Gaps are 0 unless configured.
 function start(opts = {}) {
-    const config = Object.assign({ InnerGap: 0, OuterGap: 0, TileByDefault: true }, opts.config);
+    const config = Object.assign({ InnerGap: 0, OuterGap: 0 }, opts.config);
     const screens = Array.from({ length: opts.screens || 1 }, (_, i) =>
         ({ name: "S" + i, geometry: { x: i * 1200, y: 0, width: 1200, height: 600 } }));
     const desktop = { id: "d1" };
