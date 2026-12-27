@@ -28,7 +28,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Desktop:** KDE Plasma 6.
 - **Window manager:** KWin 6, using the Plasma 6 KWin JavaScript scripting API.
 - **Distributions:** not tied to CachyOS; it should be usable on Linux distributions that provide KDE Plasma 6 with KWin.
-- **Plasma 5:** not supported. The script uses Plasma 6 API names such as `workspace.windowList()` and `workspace.activeWindow`.
+- **Plasma 5:** not supported.
 - **Wayland and X11:** tested with KWin 6.8 on Wayland. X11 sessions use the same KWin API but have not been tested.
 
 There are no additional application-level runtime dependencies. For command-line installation, `kpackagetool6` must be available; alternatively, use the KWin Scripts page in System Settings.
