@@ -30,7 +30,8 @@ function start(opts = {}) {
         windowList: () => Object.values(wins),
         clientArea: (_, out) => Object.assign({}, out.geometry, { height: 600 - workspace.panelHeight }),
         currentDesktopForScreen: out => desktopOn.get(out) || desktop,
-        sendClientToScreen: (w, out) => w.moveTo(out)
+        slow: false, // an app that hasn't redrawn yet: the window arrives later
+        sendClientToScreen: (w, out) => { if (!workspace.slow) w.moveTo(out); }
     };
     Object.defineProperty(workspace, "stackingOrder", { get: () => Object.values(wins) });
 

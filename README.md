@@ -14,9 +14,10 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Rows and columns of any length:** three windows side by side are three equal columns, and stay in proportion when one is added or closed.
 - **Move windows anywhere:** by keyboard, step a window along its row, out into its own column, or into a neighbouring group.
 - **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag.
-- **Windows keep their place:** minimised, floated and fullscreen windows come back where they were.
+- **Windows keep their place:** minimised, floated and fullscreen windows come back where they were, and so does the whole layout of a monitor that was unplugged.
+- **Floating windows stay on top** of the tiles.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
-- **Resize to rebalance:** resize a tiled window to move the boundary with its neighbour.
+- **Resize to rebalance:** resize a tiled window and its neighbour follows as you drag.
 - **Directional keyboard control:** focus or move windows in the four cardinal directions.
 - **Floating windows:** temporarily exclude the active window from tiling, or exclude applications by window class.
 - **Configurable spacing:** set the gap between tiles and the gap around the usable screen area.
@@ -123,7 +124,7 @@ Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for 
 - **On a tile's middle:** swap the two windows.
 - **Back on its own tile, or `Esc`:** nothing changes.
 
-To resize, drag a tiled window's edge. This moves the boundary with its neighbour; other tiles keep their size.
+To resize, drag a tiled window's edge. The neighbour follows, other tiles keep their size, and `Esc` undoes it. To resize with the keyboard, give Plasma's own **Resize Window** action a shortcut.
 
 Dropping on another monitor works the same way; the one under the cursor counts.
 
@@ -136,7 +137,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Cosmic
 | Gap between windows (`InnerGap`) | `8 px` | Space between neighbouring tiles. |
 | Gap around screen edges (`OuterGap`) | `8 px` | Space between the outer edge of the tiling area and the usable screen area. |
 | Turn tiling on for new workspaces (`TileByDefault`) | On | If unticked, workspaces you have not used yet start floating until you press `Meta+Y`. Workspaces already in use stay as they are. |
-| Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window resource classes that should never be tiled. |
+| Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window classes that should never be tiled. Add part of a title after a colon to float only some of an app's windows. |
 
 The graphical controls allow gaps from 0 to 64 pixels. Changes apply when you click **OK** or leave the settings window.
 
@@ -150,10 +151,10 @@ The graphical controls allow gaps from 0 to 64 pixels. Changes apply when you cl
 For example:
 
 ```text
-steam, org.kde.kcalc
+steam, org.kde.kcalc, thunderbird:write
 ```
 
-The match is against the window's `resourceClass`, not its title. The script compares the value case-insensitively.
+`steam` floats every Steam window; `thunderbird:write` only Thunderbird windows with "write" in the title. The class has to match exactly, the title only in part.
 
 ## How it works
 
@@ -185,8 +186,7 @@ This repository root is also the KWin package root, so the install command can b
 - No tabbed window stacks: KWin scripts can't create them. Dropping on a tile's middle swaps instead.
 - No moving of whole groups, keyboard resize mode or layout presets.
 - Layouts are not remembered across logout, or when tiling is turned off and on again.
-- When a monitor is unplugged and comes back, its windows are tiled again but may change order.
-- Floating-window matching is based on the exact `resourceClass` value (case-insensitive), not fuzzy matching or window titles.
+- An app that refuses to get as small as its tile overlaps its neighbour.
 
 ## License
 

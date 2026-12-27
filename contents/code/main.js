@@ -304,6 +304,7 @@ function applyGeometry(leaf) {
 }
 
 function layout(s) {
+    for (const info of infos.values()) updateAbove(info);
     if (!computeRects(s)) return;
     for (const l of leaves(s.root)) applyGeometry(l);
 }
@@ -383,7 +384,7 @@ function tile(s, info, opts) {
 }
 
 // Put a window where it belongs (tiled in a space, or floating).
-// opts: largest, noLayout
+// opts: largest, noLayout, keepMaximized
 //       space (tile it there, whatever monitor KWin has it on; null = float), with drop (see dropAt) or enter: "left" etc.
 function sync(w, opts) {
     opts = opts || {};
@@ -409,7 +410,9 @@ function sync(w, opts) {
         info.leaf = tile(want, info, opts);
         info.key = want.key;
         if (workspace.activeWindow === w) want.lastFocusedId = info.id; // KWin focuses new windows before we tile them
-        for (const l of leaves(want.root)) if (infos.has(l.id)) infos.get(l.id).maximized = false;
+        for (const l of leaves(want.root)) {
+            if (infos.has(l.id) && !(opts.keepMaximized && l === info.leaf)) infos.get(l.id).maximized = false;
+        }
         if (!opts.noLayout) layout(want);
     }
     if (!want && info.floatGeom && !w.minimized && !w.fullScreen && !w.deleted) {
@@ -418,19 +421,22 @@ function sync(w, opts) {
             g.x = w.frameGeometry.x;
             g.y = w.frameGeometry.y;
         }
+        if (w.maximizeMode) w.setMaximize(false, false);
         w.frameGeometry = g;
         info.floatGeom = null;
     }
     updateAbove(info);
 }
 
-// Keep floating windows above the tiles, or clicking a tile would hide them.
+// Keep floating windows and dialogs above the tiles, or clicking a tile would hide them.
+// Not above a maximised tile, and not while they fill the screen themselves and would hide everything else.
 function updateAbove(info) {
     const w = info.win;
-    if (w.deleted || !w.normalWindow || w.transient || w.skipTaskbar || w.minimized || w.fullScreen) return;
-    const s = windowSpace(w);
-    const above = !info.leaf && !!s && s.tiling;
-    if (above || info.leaf || info.above) w.keepAbove = above;
+    if (w.deleted || !(w.normalWindow || w.dialog) || w.minimized || (w.skipTaskbar && !w.transient)) return;
+    const s = w.onAllDesktops && w.output ? getSpace(desktopOn(w.output), w.output) : windowSpace(w);
+    const above = !!s && s.tiling && !info.leaf && !w.fullScreen && !w.maximizeMode &&
+        !leaves(s.root).some(l => infos.has(l.id) && infos.get(l.id).maximized);
+    if ((above || info.leaf || info.above) && w.keepAbove !== above) w.keepAbove = above;
     info.above = above;
 }
 
@@ -466,16 +472,18 @@ function track(w) {
     info = { win: w, id: id, key: null, leaf: null, userFloat: false, floatGeom: null, drag: null, back: null,
         moving: false, maximized: false, above: false };
     infos.set(id, info);
-    on(w, "minimizedChanged", () => sync(w));
+    on(w, "minimizedChanged", () => sync(w, { keepMaximized: true }));
     on(w, "fullScreenChanged", () => {
         sync(w);
         if (info.leaf) layout(spaces.get(info.key));
     });
     on(w, "desktopsChanged", () => sync(w));
+    if (w.dock) on(w, "frameGeometryChanged", () => panelTimer.start());
     on(w, "outputChanged", () => sync(w));
     on(w, "maximizedChanged", () => {
         info.maximized = !!w.maximizeMode;
-        if (info.leaf && !info.maximized) layout(spaces.get(info.key));
+        if (info.leaf) layout(spaces.get(info.key));
+        else updateAbove(info);
     });
     on(w, "requestedTileChanged", () => {
         // Plasma's own Meta+arrows put a window on half the screen. For a tile that means: move it that way.
@@ -673,10 +681,15 @@ function dragStart(info) {
     else if (info.leaf) for (let n = info.leaf.parent; n; n = n.parent) info.drag.shares.push([n, n.shares]);
 }
 
-function resizeStep(info, geometry) {
+// Fit the tiles to a tile being resized: `g` is its geometry now. Starts from the original shares each time.
+function resizeStep(info, g) {
+    const s = spaces.get(info.key), leaf = info.leaf, start = info.drag.start, t = 2;
     for (const [group, shares] of info.drag.shares) if (group.shares.length === shares.length) group.shares = shares.slice();
-    const s = spaces.get(info.key);
-    if (geometry) resizeFromGeometry(s, info.leaf, info.drag.start, geometry);
+    computeRects(s);
+    if (Math.abs((g.x + g.width) - (start.x + start.width)) > t) adjustSplit(leaf, true, false, g.x + g.width);
+    if (Math.abs(g.x - start.x) > t) adjustSplit(leaf, true, true, g.x);
+    if (Math.abs((g.y + g.height) - (start.y + start.height)) > t) adjustSplit(leaf, false, false, g.y + g.height);
+    if (Math.abs(g.y - start.y) > t) adjustSplit(leaf, false, true, g.y);
     layout(s);
 }
 
@@ -685,9 +698,10 @@ function dragStep(info, geometry) {
     if (dragged !== info) return;
     const drag = info.drag, target = dropTarget(info);
     drag.moved = true;
-    // KWin's own snapping to screen edges would get in the way over a tiled space.
-    options.electricBorderTiling = drag.snap[0] && !target.space;
-    options.electricBorderMaximize = drag.snap[1] && !target.space;
+    // KWin's own snapping to screen edges would get in the way of a tile, or over a tiled space.
+    const snap = !target.space && !info.leaf;
+    options.electricBorderTiling = drag.snap[0] && snap;
+    options.electricBorderMaximize = drag.snap[1] && snap;
     if (sameTarget(target, drag.target)) return;
     drag.target = target;
     previewTimer.start();
@@ -710,14 +724,13 @@ function dragEnd(info) {
     const s = info.leaf ? spaces.get(info.key) : null;
 
     if (drag.resize) {
-        if (s && drag.cancelled) resizeStep(info, null);
+        if (s && drag.cancelled) resizeStep(info, drag.start);
         info.drag = null;
     } else {
         const target = drag.cancelled || !drag.target.space ? { space: null } : dropTarget(info);
         const out = outputAtCursor();
         const floats = !target.space && !drag.cancelled && drag.moved && out;
-        if (floats && s) resizeDragged(info.floatGeom);
-        else if (floats && drag.resized) resizeDragged(drag.start);
+        if (floats && (s || drag.resized)) resizeDragged(info.floatGeom || drag.start);
         endDrag(target.space);
         if (floats && s) { // leaves its tile, and stays where it was dropped
             info.floatGeom = null;
@@ -734,6 +747,8 @@ function dragEnd(info) {
                 if (!info.floatGeom) info.floatGeom = drag.start; // not the size it had in the preview
                 sync(w, { space: target.space, drop: target.drop });
             }
+            layout(target.space);
+            return; // KWin may only move the window once the app has redrawn, so its monitor can't be trusted yet
         }
     }
     sync(w);
@@ -755,15 +770,6 @@ function adjustSplit(leaf, horizontal, before, edge) {
         p.shares[i + 1] = both - p.shares[i];
         return;
     }
-}
-
-function resizeFromGeometry(s, leaf, start, g) {
-    const t = 2;
-    computeRects(s);
-    if (Math.abs((g.x + g.width) - (start.x + start.width)) > t) adjustSplit(leaf, true, false, g.x + g.width);
-    if (Math.abs(g.x - start.x) > t) adjustSplit(leaf, true, true, g.x);
-    if (Math.abs((g.y + g.height) - (start.y + start.height)) > t) adjustSplit(leaf, false, false, g.y + g.height);
-    if (Math.abs(g.y - start.y) > t) adjustSplit(leaf, false, true, g.y);
 }
 
 // ───────────────────────── keyboard actions ─────────────────────────
@@ -877,7 +883,7 @@ loadConfig();
 for (const w of arr(workspace.windowList())) track(w);
 for (const w of arr(workspace.stackingOrder)) sync(w, { largest: true });
 
-on(workspace, "windowAdded", w => { track(w); sync(w); watchPanel(w); });
+on(workspace, "windowAdded", w => { track(w); sync(w); if (w.dock) panelTimer.start(); });
 on(workspace, "windowRemoved", w => { untrack(w); if (w.dock) panelTimer.start(); });
 
 // KWin doesn't say when the usable screen area changes, so look at the panels, once they have settled.
@@ -885,13 +891,6 @@ const panelTimer = new QTimer();
 panelTimer.interval = 200;
 panelTimer.singleShot = true;
 panelTimer.timeout.connect(relayoutAll);
-
-function watchPanel(w) {
-    if (!w.dock) return;
-    on(w, "frameGeometryChanged", () => panelTimer.start());
-    panelTimer.start();
-}
-for (const w of arr(workspace.windowList())) watchPanel(w);
 
 let inSettings = false;
 on(workspace, "windowActivated", w => {

@@ -112,6 +112,17 @@ test("a maximised tile stays maximised until a window joins or it is moved", () 
     assert.equal(k.wins.A.maximizeMode, 0);
 });
 
+test("a maximised tile is still maximised after minimising, and not after floating", () => {
+    const k = start();
+    k.open("A", "B");
+    k.wins.A.setMaximize(true, true);
+    k.set("A", "minimized", true);
+    k.set("A", "minimized", false);
+    assert.deepEqual([k.wins.A.maximizeMode, k.rect("A")], [3, [0, 0, 1200, 600]]);
+    k.press("A", "Float");
+    assert.deepEqual([k.wins.A.maximizeMode, k.rect("A")], [0, [10, 10, 300, 200]]);
+});
+
 test("a monitor that comes back gets its layout back", () => {
     const k = start({ screens: 2 });
     k.open("A");
@@ -225,10 +236,12 @@ test("the orientation shortcut turns a whole row into a column", () => {
 test("with separate desktops per monitor, windows go to the desktop that is showing", () => {
     const k = start({ screens: 2 });
     const [one, two] = k.workspace.screens;
-    k.open("A", "B");
     k.workspace.activeScreen = two;
     k.open("C"); // on the second monitor's first desktop
     k.desktopOn.set(two, k.desktop2);
+    k.workspace.activeScreen = one;
+    k.open("A", "B");
+    k.workspace.activeScreen = two;
     k.press("B", "MoveRight");
     assert.deepEqual([k.rect("A"), k.rect("B"), k.rect("C")], [[0, 0, 1200, 600], [1200, 0, 1200, 600], [1200, 0, 1200, 600]]);
     k.workspace.activeScreen = one;
@@ -409,6 +422,12 @@ test("KWin's own edge snapping pauses while a tile is dragged", () => {
     k.press("A", "Float");
     k.grab("A", 300, 300);
     assert.deepEqual(snapping(), [true, false]); // floating windows still snap
+    const m = start({ screens: 2 });
+    m.open("A", "B");
+    m.workspace.activeScreen = m.workspace.screens[1];
+    m.press("A", "Toggle");
+    m.grab("B", 1800, 300); // over an untiled monitor
+    assert.equal(m.options.electricBorderTiling, false);
 });
 
 test("dragging to another monitor lands where it is dropped", () => {
@@ -441,6 +460,15 @@ test("the cursor decides which monitor a window is dropped on", () => {
     k.open("D"); // A | D
     k.grab("A", 1195, 300, 5).drop();
     assert.deepEqual([k.rect("D"), k.rect("A")], [[0, 0, 600, 600], [600, 0, 600, 600]]);
+});
+
+test("a quick drop on another monitor counts, even if the app is slow", () => {
+    const k = start({ screens: 2 });
+    k.open("A", "B");
+    const g = k.grab("B", 1210, 300, 590);
+    k.workspace.slow = true;
+    g.drop();
+    same(k, { A: [0, 0, 1200, 600], B: [1200, 0, 1200, 600] });
 });
 
 test("the cursor also decides on a monitor without tiling", () => {
@@ -564,6 +592,39 @@ test("floating windows stay above tiles", () => {
     assert.deepEqual(above(), ["calc"]);
     k.press("A", "Toggle"); // nothing to stay above
     assert.deepEqual(above(), []);
+});
+
+test("floating windows don't cover a fullscreen or maximised window's neighbours", () => {
+    const k = start({ config: { FloatClasses: "mpv" } });
+    k.open("A", "mpv");
+    const above = () => k.wins.mpv.keepAbove;
+    k.set("mpv", "fullScreen", true); // otherwise it would hide every tile you switch to
+    assert.equal(above(), false);
+    k.set("mpv", "fullScreen", false);
+    assert.equal(above(), true);
+    k.wins.mpv.setMaximize(true, true);
+    assert.equal(above(), false);
+    k.wins.mpv.setMaximize(false, false);
+    assert.equal(above(), true);
+    k.wins.A.setMaximize(true, true); // a maximised tile isn't covered either
+    assert.equal(above(), false);
+    k.set("A", "minimized", true);
+    assert.equal(above(), true);
+    k.set("A", "minimized", false);
+    assert.equal(above(), false);
+    k.close("A");
+    assert.equal(above(), true);
+});
+
+test("dialogs and windows on all desktops stay above tiles too", () => {
+    const k = start({ config: { FloatClasses: "calc" } });
+    k.open("A", "calc", "dialog");
+    k.wins.dialog.transient = true;
+    k.set("dialog", "minimized", true);
+    k.set("dialog", "minimized", false);
+    k.wins.calc.onAllDesktops = true;
+    k.wins.calc.desktopsChanged.emit();
+    assert.deepEqual([k.wins.dialog.keepAbove, k.wins.calc.keepAbove, k.wins.A.keepAbove], [true, true, false]);
 });
 
 test("windows that leave tiling get their floating size back", () => {

@@ -54,14 +54,14 @@
    <item row="3" column="1">
     <widget class="QLineEdit" name="kcfg_FloatClasses">
      <property name="placeholderText">
-      <string>e.g. steam, org.kde.kcalc</string>
+      <string>e.g. steam, thunderbird:write</string>
      </property>
     </widget>
    </item>
    <item row="4" column="1">
     <widget class="QLabel" name="floatHint">
      <property name="text">
-      <string>Comma-separated window classes. Find one with: right-click a title bar → More Actions → Configure Special Window Settings → Detect Window Properties.</string>
+      <string>Comma-separated window classes; add part of a title after a colon to float only those windows. Find the class with: right-click a title bar → More Actions → Configure Special Window Settings → Detect Window Properties.</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>
