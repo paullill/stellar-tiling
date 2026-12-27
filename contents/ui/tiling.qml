@@ -57,6 +57,7 @@ QtObject { // not an Item, or the outline would wait for the Item's window to sh
         flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint | Qt.WindowTransparentForInput
         color: "transparent"
         visible: false
+        property bool __kwin_outline: true // or KWin makes it grow in like an app window
 
         Rectangle {
             anchors.fill: parent

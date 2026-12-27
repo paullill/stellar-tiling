@@ -371,6 +371,7 @@ test("no outline where the window can't be tiled", () => {
     g.over(1900, 300);
     assert.equal(k.shown.outline, null);
     assert.deepEqual(k.rect("B").slice(2), [600, 600]);
+    assert.deepEqual(k.rect("A"), [0, 0, 1200, 600]); // already makes use of the space B leaves
     g.over(300, 100);
     assert.notEqual(k.shown.outline, null);
     g.sweep(1900, 300); // let go before the preview catches up
@@ -392,13 +393,18 @@ test("a window dragged in from an untiled monitor remembers its floating size", 
 
 test("disabling the script leaves nothing running", () => {
     const k = stack();
+    const listeners = w => Object.values(w).filter(v => v && typeof v.count === "function").reduce((n, s) => n + s.count(), 0);
+    const closed = k.wins.B;
+    assert.ok(listeners(closed) > 5);
+    k.close("B");
+    assert.equal(listeners(closed), 0); // or they would pile up until logout
     k.grab("C", 300, 300);
     k.stop();
     assert.equal(k.shown.outline, null);
     assert.equal(k.options.electricBorderTiling, true);
     const signals = [k.workspace, k.options, ...Object.values(k.wins)]
         .flatMap(o => Object.values(o)).filter(v => v && typeof v.count === "function");
-    assert.ok(signals.length > 30);
+    assert.ok(signals.length > 20);
     assert.equal(signals.reduce((n, s) => n + s.count(), 0), 0);
 });
 

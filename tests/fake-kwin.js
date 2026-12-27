@@ -101,21 +101,16 @@ function start(opts = {}) {
         w.requestedTileChanged.emit();
     }
 
-    // Grab a window `dx` from its left side and hold it with the cursor at (x, y). If it changes size
-    // meanwhile, KWin keeps the cursor at the same relative place in it.
+    // Grab a window `dx` from its left side and hold it with the cursor at (x, y).
     function grab(id, x, y, dx = 5) {
         const w = wins[id], start = w.frameGeometry;
         w.move = true;
         w.interactiveMoveResizeStarted.emit();
         const held = {
             sweep(x, y) { // without stopping there
-                const g = w.frameGeometry;
                 workspace.cursorPos = { x, y };
                 w.frameGeometryAboutToChange.emit();
-                w.frameGeometry = {
-                    x: Math.round(x - dx / start.width * g.width), y: Math.round(y - 5 / start.height * g.height),
-                    width: g.width, height: g.height
-                };
+                w.frameGeometry = Object.assign({}, start, { x: x - dx, y: y - 5 });
                 w.interactiveMoveResizeStepped.emit(w.frameGeometry);
             },
             over(x, y) {

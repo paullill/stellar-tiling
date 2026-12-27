@@ -53,7 +53,10 @@ function contains(r, p) {
 }
 
 // All connections, because KWin doesn't undo them when the script is disabled.
-const connections = [];
+let connections = [];
+function disconnect([obj, sig, fn]) {
+    try { obj[sig].disconnect(fn); } catch (e) { /* a window that is gone */ }
+}
 function on(obj, sig, fn) {
     if (!obj || !obj[sig] || typeof obj[sig].connect !== "function") return;
     obj[sig].connect(fn);
@@ -534,6 +537,7 @@ function untrack(w) {
     }
     for (const s of spaces.values()) if (s.lastFocusedId === info.id) s.lastFocusedId = null;
     infos.delete(info.id);
+    connections = connections.filter(c => c[0] !== w || disconnect(c));
     updateAbove();
 }
 
@@ -632,7 +636,6 @@ function layoutPreview(s, leaf, drop) {
 // Give the dragged window its floating size, with the cursor at the same relative place in it.
 function resizeDragged(size) {
     const w = dragged.win, g = w.frameGeometry, p = workspace.cursorPos;
-    if (g.width === size.width && g.height === size.height) return;
     w.frameGeometry = {
         x: Math.round(p.x - (p.x - g.x) / g.width * size.width),
         y: Math.round(p.y - (p.y - g.y) / g.height * size.height),
@@ -669,11 +672,11 @@ function showPreview() {
     drag.previewed = away;
 
     let spot = null; // where the window would land
-    if (home && away) layoutPreview(home, dragged.leaf, null);
+    if (home && target.space !== home) layoutPreview(home, dragged.leaf, null);
     else if (home && target.drop) spot = layoutPreview(home, dragged.leaf, target.drop);
     else if (home) {
         layout(home);
-        if (target.space) spot = dragged.leaf.rect;
+        spot = dragged.leaf.rect;
     }
     if (away) spot = layoutPreview(away, null, target.drop);
     outline(spot);
@@ -743,10 +746,10 @@ function dragEnd(info) {
     } else {
         const target = drag.cancelled || !drag.target.space ? { space: null } : dropTarget(info);
         const out = outputAtCursor();
-        const floats = !target.space && !drag.cancelled && drag.moved && out;
-        if (floats && s) resizeDragged(info.floatGeom);
+        const floats = s && !target.space && !drag.cancelled && drag.moved && out;
+        if (floats) resizeDragged(info.floatGeom);
         endDrag(target.space);
-        if (floats && s) { // leaves its tile, and stays where it was dropped
+        if (floats) { // leaves its tile, and stays where it was dropped
             info.floatGeom = null;
             sendTo(info, out);
             sync(w, { space: null });
@@ -936,8 +939,6 @@ for (const dir of Object.keys(KEYS)) {
 return function stop() {
     if (dragged) endDrag();
     panelTimer.stop();
-    for (const [obj, sig, fn] of connections) {
-        try { obj[sig].disconnect(fn); } catch (e) { /* a window that is gone */ }
-    }
+    connections.forEach(disconnect);
 };
 }
