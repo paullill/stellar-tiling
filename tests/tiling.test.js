@@ -723,11 +723,84 @@ test("fullscreen keeps the tile reserved", () => {
     same(k, { A: [0, 0, 800, 600], B: [800, 0, 400, 300], C: [800, 300, 400, 300] });
 });
 
-test("turning tiling off and on again tiles every window", () => {
-    const k = stack();
+// A | (B / (C | D)) with uneven sizes
+function nested() {
+    const k = start();
+    k.open("A", "B", "C", "D");
+    k.resize("A", { width: 700 });
+    k.resize("B", { height: 200 });
+    k.resize("C", { width: 300 });
+    return k;
+}
+
+test("turning tiling off and on again keeps the whole layout", () => {
+    const k = nested(), before = k.layout();
+    k.press("C", "ToggleWorkspace");
+    for (const id of ["A", "B", "C", "D"]) assert.deepEqual(k.rect(id), [10, 10, 300, 200]);
+    k.focus("A"); // the stacking order changes meanwhile
+    k.press("D", "ToggleWorkspace");
+    same(k, before);
     k.press("A", "ToggleWorkspace");
-    assert.deepEqual(k.rect("A"), [10, 10, 300, 200]);
-    k.press("A", "ToggleWorkspace");
-    const area = Object.values(k.layout()).reduce((n, r) => n + r[2] * r[3], 0);
-    assert.equal(area, 1200 * 600);
+    k.close("B");
+    k.open("E");
+    k.press("E", "ToggleWorkspace"); // one gone, one new: everything still tiled
+    assert.equal(Object.values(k.layout()).reduce((n, r) => n + r[2] * r[3], 0), 1200 * 600);
+    assert.equal(k.rect("A")[0], 0);
+    assert.ok(k.rect("C")[0] < k.rect("D")[0]);
+});
+
+test("floated windows return to their places in any order", () => {
+    const orders = xs => xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map(o => [x, ...o]));
+    for (const make of [columns, nested]) {
+        const ids = Object.keys(make().wins);
+        for (const off of orders(ids)) for (const on of [off, off.slice().reverse(), ids]) {
+            const k = make(), before = k.layout();
+            off.forEach(id => k.press(id, "Toggle"));
+            on.forEach(id => k.press(id, "Toggle"));
+            assert.deepEqual(k.layout(), before, `float ${off}, tile ${on}`);
+        }
+    }
+});
+
+test("a floated window's place moves along with its neighbour", () => {
+    const k = stack(); // A | (B / C)
+    k.press("C", "Toggle");
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600], C: [10, 10, 300, 200] });
+    k.press("B", "MoveLeft"); // looks like two columns, so it acts like two columns
+    same(k, { B: [0, 0, 600, 600], A: [600, 0, 600, 600], C: [10, 10, 300, 200] });
+    k.press("C", "Toggle");
+    same(k, { B: [0, 0, 600, 300], C: [0, 300, 600, 300], A: [600, 0, 600, 600] });
+});
+
+test("tiles around a floated window behave as if it wasn't there", () => {
+    let k = columns(); // A | B | C
+    k.press("B", "Toggle");
+    k.press("A", "MoveRight"); // two left: they swap
+    same(k, { C: [0, 0, 600, 600], A: [600, 0, 600, 600], B: [10, 10, 300, 200] });
+    k.resize("C", { width: 800 });
+    same(k, { C: [0, 0, 800, 600], A: [800, 0, 400, 600], B: [10, 10, 300, 200] });
+
+    k = stack(); // A | (B / C)
+    k.press("C", "Toggle");
+    k.open("D");
+    k.drag("D", 900, 595); // the bottom of the screen, not of a column that isn't there
+    same(k, { A: [0, 0, 600, 300], B: [600, 0, 600, 300], D: [0, 300, 1200, 300], C: [10, 10, 300, 200] });
+
+    k = stack();
+    k.press("C", "Toggle");
+    k.press("B", "Orientation");
+    same(k, { A: [0, 0, 1200, 300], B: [0, 300, 1200, 300], C: [10, 10, 300, 200] });
+});
+
+test("a place is given up when the window closes or is tiled elsewhere", () => {
+    const k = start({ screens: 2 });
+    k.open("A", "B", "C");
+    k.press("B", "Toggle");
+    k.close("B");
+    k.press("C", "MoveUp");
+    same(k, { C: [0, 0, 1200, 300], A: [0, 300, 1200, 300] });
+    k.press("C", "Toggle");
+    k.wins.C.moveTo(k.workspace.screens[1]);
+    k.press("C", "Toggle");
+    same(k, { A: [0, 0, 1200, 600], C: [1200, 0, 1200, 600] });
 });
