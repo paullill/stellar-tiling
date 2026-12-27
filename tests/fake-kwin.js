@@ -18,26 +18,25 @@ function start(opts = {}) {
     const screens = Array.from({ length: opts.screens || 1 }, (_, i) =>
         ({ name: "S" + i, geometry: { x: i * 1200, y: 0, width: 1200, height: 600 } }));
     const desktop = { id: "d1" };
-    const shortcuts = {}, timers = [], wins = {};
+    const shortcuts = {}, timers = new Set(), wins = {};
+    const options = { electricBorderTiling: true, electricBorderMaximize: true, configChanged: signal() };
 
     const workspace = {
         screens, desktops: [desktop], currentDesktop: desktop, activeScreen: screens[0],
-        activeWindow: null, cursorPos: { x: 0, y: 0 }, outline: null,
+        activeWindow: null, cursorPos: { x: 0, y: 0 },
         windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(),
         windowList: () => Object.values(wins),
         clientArea: (_, out) => out.geometry,
-        sendClientToScreen: (w, out) => w.moveTo(out),
-        showOutline: r => { workspace.outline = { x: r.x, y: r.y, width: r.width, height: r.height }; },
-        hideOutline: () => { workspace.outline = null; }
+        sendClientToScreen: (w, out) => w.moveTo(out)
     };
     Object.defineProperty(workspace, "stackingOrder", { get: () => Object.values(wins) });
 
     vm.runInNewContext(SOURCE, {
-        workspace,
+        workspace, options,
         readConfig: (k, d) => (k in config ? config[k] : d),
         registerShortcut: (name, text, keys, fn) => { shortcuts[name.replace("CosmicTiling", "")] = fn; },
         callDBus: () => {},
-        QTimer: function () { this.timeout = signal(); this.start = () => timers.push(this); this.stop = () => {}; }
+        QTimer: function () { this.timeout = signal(); this.start = () => timers.add(this); this.stop = () => timers.delete(this); }
     });
 
     function focus(id) { workspace.activeWindow = wins[id]; workspace.windowActivated.emit(wins[id]); }
@@ -64,25 +63,32 @@ function start(opts = {}) {
     function set(id, prop, value) { wins[id][prop] = value; wins[id][prop + "Changed"].emit(); }
     function press(id, ...names) { focus(id); names.forEach(n => shortcuts[n]()); }
 
-    // Grab a window `dx` from its left side and move the cursor to (x, y). KWin hides the outline
-    // after every step, and on release gives the window to the monitor its centre is on.
+    // Grab a window `dx` from its left side and hold it with the cursor at (x, y).
+    // On release KWin gives the window to the monitor its centre is on.
     function grab(id, x, y, dx = 5) {
         const w = wins[id], start = w.frameGeometry;
         w.interactiveMoveResizeStarted.emit();
-        workspace.cursorPos = { x, y };
-        w.frameGeometry = Object.assign({}, start, { x: x - dx, y: y - 5 });
-        w.interactiveMoveResizeStepped.emit(w.frameGeometry);
-        workspace.outline = null;
-        timers.splice(0).forEach(t => t.timeout.emit());
-        return {
+        const held = {
+            sweep(x, y) { // without stopping there
+                workspace.cursorPos = { x, y };
+                w.frameGeometry = Object.assign({}, start, { x: x - dx, y: y - 5 });
+                w.interactiveMoveResizeStepped.emit(w.frameGeometry);
+            },
+            over(x, y) {
+                held.sweep(x, y);
+                const due = Array.from(timers);
+                timers.clear();
+                due.forEach(t => t.timeout.emit());
+            },
             drop() {
-                workspace.outline = null;
                 const g = w.frameGeometry, centre = { x: g.x + g.width / 2, y: 300 };
                 w.moveTo(screens.find(s => inside(s.geometry, centre)) || w.output);
                 w.interactiveMoveResizeFinished.emit();
             },
-            cancel() { workspace.outline = null; w.frameGeometry = start; w.interactiveMoveResizeFinished.emit(); }
+            cancel() { w.frameGeometry = start; w.interactiveMoveResizeFinished.emit(); }
         };
+        held.over(x, y);
+        return held;
     }
     function drag(id, x, y) { grab(id, x, y).drop(); }
     function resize(id, change) {
@@ -97,7 +103,7 @@ function start(opts = {}) {
     // { A: [x, y, width, height], ... }
     const layout = () => Object.fromEntries(Object.keys(wins).sort().map(id => [id, rect(id)]));
 
-    return { workspace, wins, open, close, set, press, grab, drag, resize, rect, layout };
+    return { workspace, options, wins, open, close, set, press, grab, drag, resize, rect, layout };
 }
 
 module.exports = { start };

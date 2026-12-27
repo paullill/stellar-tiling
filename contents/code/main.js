@@ -198,11 +198,12 @@ function insertLeaf(s, id, target) {
     return leaf;
 }
 
-function swapLeaves(a, b) {
-    const ia = infos.get(a.id), ib = infos.get(b.id);
-    const t = a.id; a.id = b.id; b.id = t;
-    if (ia) ia.leaf = b;
-    if (ib) ib.leaf = a;
+// Two leaves trade places; the shares stay with the places.
+function swapLeaves(s, a, b) {
+    const hole = {};
+    replaceNode(s, a, hole);
+    replaceNode(s, b, a);
+    replaceNode(s, hole, b);
 }
 
 function isRow(dir) { return dir === "left" || dir === "right"; }
@@ -355,10 +356,9 @@ function tile(s, info, opts) {
     const back = info.back;
     info.back = null;
     computeRects(s);
-    const drop = opts.atCursor && dropAt(s, null, workspace.cursorPos);
-    if (s.root && (drop || opts.enter)) {
+    if (s.root && (opts.drop || opts.enter)) {
         const leaf = { type: "leaf", id: info.id, parent: null, rect: null };
-        if (drop) applyDrop(s, leaf, drop);
+        if (opts.drop) applyDrop(s, leaf, opts.drop);
         else wrap(s, s.root, leaf, isRow(opts.enter), !isBackward(opts.enter));
         return leaf;
     }
@@ -371,7 +371,7 @@ function tile(s, info, opts) {
 
 // Put a window where it belongs (tiled in a space, or floating).
 // opts: restore (put back pre-tiling geometry when un-tiling), largest, noLayout
-//       space (tile it there, whatever monitor KWin has it on), with atCursor or enter: "left" etc.
+//       space (tile it there, whatever monitor KWin has it on), with drop (see dropAt) or enter: "left" etc.
 function sync(w, opts) {
     opts = opts || {};
     if (!w) return;
@@ -435,7 +435,7 @@ function untrack(w) {
         for (const i of infos.values()) if (i.win === w) { info = i; break; }
     }
     if (!info) return;
-    if (dragged === info) dragged = null;
+    if (dragged === info) endDrag();
     if (info.key) {
         const s = spaces.get(info.key);
         detach(s, info.leaf);
@@ -498,7 +498,7 @@ function dropAt(s, leaf, p) {
 }
 
 function applyDrop(s, leaf, drop) {
-    if (drop.swap) { swapLeaves(leaf, drop.swap); return; }
+    if (drop.swap) { swapLeaves(s, leaf, drop.swap); return; }
     const insert = drop.group
         ? () => insertAt(drop.group, drop.idx, leaf)
         : () => wrap(s, drop.split, leaf, drop.horizontal, drop.before);
@@ -506,9 +506,10 @@ function applyDrop(s, leaf, drop) {
     else insert();
 }
 
-// Where the window would end up: try the drop on a copy of the tree.
-function previewDrop(s, leaf, drop) {
-    if (drop.swap) return drop.swap.rect;
+// Move the windows of a space to where they would be after a drop (or, without one, after
+// `leaf` has left), by trying it on a copy of the tree. The space itself doesn't change.
+function layoutPreview(s, leaf, drop) {
+    if (!computeRects(s)) return;
     const copies = new Map();
     const copy = (n, parent) => {
         const c = Object.assign({}, n, { parent: parent });
@@ -521,71 +522,115 @@ function previewDrop(s, leaf, drop) {
     };
     const trial = { root: copy(s.root, null) };
     const moved = leaf ? copies.get(leaf) : { type: "leaf", id: null, parent: null, rect: null };
-    applyDrop(trial, moved, Object.assign({}, drop, { split: copies.get(drop.split), group: copies.get(drop.group) }));
+    if (drop) {
+        applyDrop(trial, moved, Object.assign({}, drop,
+            { swap: copies.get(drop.swap), split: copies.get(drop.split), group: copies.get(drop.group) }));
+    } else {
+        detach(trial, moved);
+        if (!trial.root) return;
+    }
     place(trial.root, s.root.rect);
-    return moved.rect;
+    for (const l of leaves(trial.root)) applyGeometry(l);
 }
 
-// KWin hides the outline after every step of a drag, so ours is shown right after that.
-const outlineTimer = new QTimer();
-outlineTimer.interval = 0;
-outlineTimer.singleShot = true;
-outlineTimer.timeout.connect(showOutline);
-
-// The tiled space under the cursor, if this window can be dropped there.
-function dropSpace(info) {
-    const w = info.win;
-    if (info.userFloat || w.fullScreen || !windowSpace(w) || !isTileable(w)) return null;
+// Where a dragged window would go if it were dropped now: a tiled space and what to do there.
+function dropTarget(info) {
+    const w = info.win, none = { space: null, drop: null };
+    if (info.userFloat || w.fullScreen || !windowSpace(w) || !isTileable(w)) return none;
     const out = arr(workspace.screens).find(o => contains(o.geometry, workspace.cursorPos));
     const s = out && getSpace(workspace.currentDesktop, out);
-    return s && s.tiling ? s : null;
+    if (!s || !s.tiling) return none;
+    computeRects(s);
+    return { space: s, drop: dropAt(s, info.key === s.key ? info.leaf : null, workspace.cursorPos) };
 }
 
-function showOutline() {
-    const s = dragged && dropSpace(dragged);
-    if (!s || !computeRects(s)) return;
-    const leaf = dragged.key === s.key ? dragged.leaf : null;
-    const drop = dropAt(s, leaf, workspace.cursorPos);
-    if (drop) workspace.showOutline(previewDrop(s, leaf, drop));
-    else workspace.hideOutline();
+function sameTarget(a, b) {
+    const x = a.drop || {}, y = b.drop || {};
+    return a.space === b.space &&
+        ["swap", "split", "horizontal", "before", "group", "idx"].every(k => x[k] === y[k]);
+}
+
+// The other windows make room once the cursor has stayed over a place for a moment, like in COSMIC.
+const previewTimer = new QTimer();
+previewTimer.interval = 150;
+previewTimer.singleShot = true;
+previewTimer.timeout.connect(showPreview);
+
+function showPreview() {
+    if (!dragged) return;
+    const drag = dragged.drag, target = dropTarget(dragged);
+    const s = dragged.leaf ? spaces.get(dragged.key) : null;
+    if (drag.previewed && drag.previewed !== target.space && drag.previewed !== s) layout(drag.previewed);
+    drag.previewed = target.space;
+
+    if (s && target.space && (target.space !== s || target.drop)) {
+        layoutPreview(s, dragged.leaf, target.space === s ? target.drop : null);
+    } else if (s) {
+        layout(s);
+    }
+    if (target.space !== s && target.drop) layoutPreview(target.space, null, target.drop);
 }
 
 function dragStart(info) {
-    info.drag = { start: rect(info.win.frameGeometry), resize: info.win.resize };
+    info.drag = {
+        start: rect(info.win.frameGeometry),
+        resize: info.win.resize,
+        target: { space: null, drop: null },
+        previewed: null, // the space that last showed a preview
+        snap: [options.electricBorderTiling, options.electricBorderMaximize]
+    };
     if (!info.drag.resize) dragged = info;
 }
 
 function dragStep(info) {
-    if (dragged === info) outlineTimer.start();
+    if (dragged !== info) return;
+    const drag = info.drag, target = dropTarget(info);
+    // KWin's own snapping to screen edges would get in the way over a tiled space.
+    options.electricBorderTiling = drag.snap[0] && !target.space;
+    options.electricBorderMaximize = drag.snap[1] && !target.space;
+    if (sameTarget(target, drag.target)) return;
+    drag.target = target;
+    previewTimer.start();
+}
+
+// Stop previewing. Spaces go back to normal, except the one the window is about to be dropped in.
+function endDrag(target) {
+    const drag = dragged.drag;
+    options.electricBorderTiling = drag.snap[0];
+    options.electricBorderMaximize = drag.snap[1];
+    previewTimer.stop();
+    dragged.drag = null;
+    if (drag.previewed && drag.previewed !== target && drag.previewed.key !== dragged.key) layout(drag.previewed);
+    dragged = null;
 }
 
 function dragEnd(info) {
     const w = info.win, drag = info.drag;
-    info.drag = null;
-    dragged = null;
     if (!drag) return;
-
     const s = info.leaf ? spaces.get(info.key) : null;
     const g = rect(w.frameGeometry);
-    const moved = !drag.resize && (g.x !== drag.start.x || g.y !== drag.start.y); // not cancelled with Esc
-    const target = moved ? dropSpace(info) : null;
 
-    if (target) {
-        if (target === s) {
-            computeRects(s);
-            const drop = dropAt(s, info.leaf, workspace.cursorPos);
-            if (drop) applyDrop(s, info.leaf, drop);
-            layout(s);
-        } else {
-            sync(w, { space: target, atCursor: true });
+    if (drag.resize) {
+        info.drag = null;
+        if (s) resizeFromGeometry(s, info.leaf, drag.start, g);
+    } else {
+        const moved = g.x !== drag.start.x || g.y !== drag.start.y; // not cancelled with Esc
+        const target = moved ? dropTarget(info) : { space: null };
+        endDrag(target.space);
+        if (target.space) {
+            if (target.space === s) {
+                if (target.drop) applyDrop(s, info.leaf, target.drop);
+                layout(s);
+            } else {
+                sync(w, { space: target.space, drop: target.drop });
+            }
+            // KWin goes by the window's centre, but the preview follows the cursor.
+            workspace.sendClientToScreen(w, arr(workspace.screens).find(o => o.name === target.space.outputName));
+            return;
         }
-        // KWin goes by the window's centre, but the outline follows the cursor.
-        workspace.sendClientToScreen(w, arr(workspace.screens).find(o => o.name === target.outputName));
-        return;
     }
-    if (!s || windowSpace(w) !== s) { sync(w); return; }
-    if (drag.resize) resizeFromGeometry(s, info.leaf, drag.start, g);
-    layout(s);
+    if (s && windowSpace(w) === s) layout(s);
+    else sync(w);
 }
 
 // Move the boundary on one side of a tile, up to where `edge` is.

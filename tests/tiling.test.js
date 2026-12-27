@@ -182,18 +182,60 @@ test("Esc during a drag changes nothing", () => {
     const k = stack();
     k.grab("C", 300, 300).cancel();
     same(k, STACK);
-    assert.equal(k.workspace.outline, null);
 });
 
-test("the outline shows where the window will end up", () => {
-    for (const [x, y] of [[300, 300], [100, 300], [300, 595], [1195, 450], [5, 300], [900, 5], [595, 300]]) {
+// Every window except the dragged one
+const others = (k, id) => Object.fromEntries(Object.entries(k.layout()).filter(e => e[0] !== id));
+
+test("while dragging, the other windows already make room", () => {
+    for (const [x, y] of [[300, 300], [100, 300], [300, 595], [1195, 450], [5, 300], [900, 5], [595, 300], [900, 100]]) {
         const k = stack();
         const g = k.grab("C", x, y);
-        const o = k.workspace.outline;
-        same(k, Object.assign({}, STACK, { C: [x - 5, y - 5, 600, 300] })); // previewing moves nothing
+        const during = others(k, "C");
+        assert.deepEqual(k.rect("C"), [x - 5, y - 5, 600, 300]); // stays in the user's hand
         g.drop();
-        assert.deepEqual([o.x, o.y, o.width, o.height], k.rect("C"), `at ${x},${y}`);
+        assert.deepEqual(during, others(k, "C"), `at ${x},${y}`);
     }
+});
+
+test("the preview follows the cursor and goes back when there is nothing to do", () => {
+    const k = stack();
+    const g = k.grab("C", 300, 300);
+    assert.deepEqual(others(k, "C"), { A: [600, 300, 600, 300], B: [600, 0, 600, 300] });
+    g.over(300, 100);
+    assert.deepEqual(others(k, "C"), { A: [0, 300, 600, 300], B: [600, 0, 600, 600] });
+    g.over(900, 450); // its own tile
+    assert.deepEqual(others(k, "C"), { A: STACK.A, B: STACK.B });
+    g.over(300, 100);
+    g.cancel();
+    same(k, STACK);
+});
+
+test("windows don't move for places the cursor only passes over", () => {
+    const k = stack();
+    const g = k.grab("C", 900, 450);
+    g.sweep(300, 300);
+    assert.deepEqual(others(k, "C"), { A: STACK.A, B: STACK.B });
+    g.drop(); // but dropping there counts at once
+    assert.deepEqual(k.rect("C"), STACK.A);
+});
+
+test("KWin's own edge snapping pauses while a tile is dragged", () => {
+    const k = stack();
+    const snapping = () => [k.options.electricBorderTiling, k.options.electricBorderMaximize];
+    k.options.electricBorderMaximize = false; // the user's own setting
+    k.grab("C", 300, 300).drop();
+    assert.deepEqual(snapping(), [true, false]);
+    const g = k.grab("C", 300, 300);
+    assert.deepEqual(snapping(), [false, false]);
+    g.cancel();
+    assert.deepEqual(snapping(), [true, false]);
+    k.grab("C", 300, 300);
+    k.close("C");
+    assert.deepEqual(snapping(), [true, false]);
+    k.press("A", "Float");
+    k.grab("A", 300, 300);
+    assert.deepEqual(snapping(), [true, false]); // floating windows still snap
 });
 
 test("dragging to another monitor lands where it is dropped", () => {
@@ -202,8 +244,13 @@ test("dragging to another monitor lands where it is dropped", () => {
     k.workspace.activeScreen = k.workspace.screens[1];
     k.open("C");
     const g = k.grab("B", 2300, 300);
-    assert.deepEqual(k.workspace.outline, { x: 1800, y: 0, width: 600, height: 600 });
-    g.drop();
+    assert.deepEqual(others(k, "B"), { A: [0, 0, 1200, 600], C: [1200, 0, 600, 600] });
+    g.over(900, 300); // back home: both monitors as they were
+    assert.deepEqual(others(k, "B"), { A: [0, 0, 600, 600], C: [1200, 0, 1200, 600] });
+    g.over(2300, 300);
+    g.cancel();
+    same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600], C: [1200, 0, 1200, 600] });
+    k.drag("B", 2300, 300);
     same(k, { A: [0, 0, 1200, 600], C: [1200, 0, 600, 600], B: [1800, 0, 600, 600] });
 });
 
@@ -238,7 +285,7 @@ test("a floating window is not tiled by dragging it", () => {
     const k = stack();
     k.press("C", "Float");
     const g = k.grab("C", 300, 300);
-    assert.equal(k.workspace.outline, null);
+    assert.deepEqual(others(k, "C"), { A: [0, 0, 600, 600], B: [600, 0, 600, 600] });
     g.drop();
     same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600], C: [295, 295, 300, 200] });
 });
