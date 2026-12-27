@@ -40,7 +40,7 @@
    <item row="2" column="1">
     <widget class="QCheckBox" name="kcfg_TileByDefault">
      <property name="text">
-      <string>Start every workspace with tiling on</string>
+      <string>Turn tiling on for new workspaces</string>
      </property>
     </widget>
    </item>

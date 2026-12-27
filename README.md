@@ -135,7 +135,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Cosmic
 | --- | ---: | --- |
 | Gap between windows (`InnerGap`) | `8 px` | Space between neighbouring tiles. |
 | Gap around screen edges (`OuterGap`) | `8 px` | Space between the outer edge of the tiling area and the usable screen area. |
-| Start every workspace with tiling on (`TileByDefault`) | On | If turned off, workspaces start floating until you press `Meta+Y`. |
+| Turn tiling on for new workspaces (`TileByDefault`) | On | If unticked, workspaces you have not used yet start floating until you press `Meta+Y`. Workspaces already in use stay as they are. |
 | Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window resource classes that should never be tiled. |
 
 The graphical controls allow gaps from 0 to 64 pixels. The settings are read by the script when it starts and when KWin reports a configuration change.

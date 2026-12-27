@@ -13,7 +13,7 @@
       <default>8</default>
     </entry>
     <entry name="TileByDefault" type="Bool">
-      <label>Start every workspace with tiling on</label>
+      <label>Turn tiling on for new workspaces</label>
       <default>true</default>
     </entry>
     <entry name="FloatClasses" type="String">
