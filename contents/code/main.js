@@ -163,12 +163,15 @@ function allLeaves(n) {
     return n.type === "leaf" ? [n] : [].concat(...n.children.map(allLeaves));
 }
 function leaves(n) { return allLeaves(n).filter(l => !l.away); }
-function isShown(n) { return leaves(n).length > 0; }
-function shown(group) { return group.children.filter(isShown); }
+function shown(group) { return group.children.filter(c => leaves(c).length > 0); }
 
-// The outermost node that looks like just this one: a group where everything else is away.
+// A group where everything else is away looks like just its one child. These go from one to the other.
 function outermost(n) {
     while (n.parent && shown(n.parent).length === 1) n = n.parent;
+    return n;
+}
+function innermost(n) {
+    while (n.type === "group" && shown(n).length === 1) n = shown(n)[0];
     return n;
 }
 
@@ -233,9 +236,8 @@ function relocate(s, leaf, insert) {
 // Tile a new window by splitting `target` along its longer side.
 function insertLeaf(s, id, target) {
     const leaf = { type: "leaf", id: id, parent: null, rect: null };
-    if (!s.root) { s.root = leaf; return leaf; }
-    if (!target) target = s.root; // everything else is away
-    wrap(s, target, leaf, !target.rect || target.rect.width > target.rect.height, false);
+    if (!target) s.root = leaf;
+    else wrap(s, target, leaf, !target.rect || target.rect.width > target.rect.height, false);
     return leaf;
 }
 
@@ -253,9 +255,8 @@ function isBackward(dir) { return dir === "left" || dir === "up"; }
 // Move a leaf one step, following COSMIC's rules. Returns false if there is nowhere to go.
 function moveLeaf(s, leaf, dir) {
     const horizontal = isRow(dir), back = isBackward(dir), start = outermost(leaf);
-    for (let n = start; n.parent; n = n.parent) {
+    for (let n = start; n.parent; n = outermost(n.parent)) {
         const p = n.parent, siblings = shown(p), i = siblings.indexOf(n);
-        if (siblings.length === 1) continue;
 
         // Across the group: step out of it, to that side.
         if (p.horizontal !== horizontal) {
@@ -267,15 +268,15 @@ function moveLeaf(s, leaf, dir) {
             relocate(s, leaf, () => insertAt(p, p.children.indexOf(n) + (back ? 0 : 1), leaf));
             return true;
         }
-        let next = siblings[back ? i - 1 : i + 1];
+        const next = siblings[back ? i - 1 : i + 1];
         if (!next) continue;
-        if (siblings.length > 2) {
-            relocate(s, leaf, () => wrap(s, next, leaf, horizontal, !back));
-            return true;
+        const inside = innermost(next);
+        if (siblings.length > 2) relocate(s, leaf, () => wrap(s, next, leaf, horizontal, !back));
+        else if (inside.type === "group") relocate(s, leaf, () => enterGroup(s, inside, leaf, dir));
+        else { // swap
+            const a = p.children.indexOf(n), b = p.children.indexOf(next);
+            for (const list of [p.children, p.shares]) [list[a], list[b]] = [list[b], list[a]];
         }
-        while (next.type === "group" && shown(next).length === 1) next = shown(next)[0];
-        if (next.type === "group") relocate(s, leaf, () => enterGroup(s, next, leaf, dir));
-        else { p.children.reverse(); p.shares.reverse(); }
         return true;
     }
     return false;
@@ -314,7 +315,7 @@ function tilingArea(s) {
 }
 
 function computeRects(s) {
-    const a = s && isShown(s.root) && tilingArea(s);
+    const a = s && s.root && tilingArea(s);
     if (a) place(s.root, a);
     return !!a;
 }
@@ -362,7 +363,7 @@ function pickTarget(s, opts) {
         const info = infos.get(id);
         if (info && info.key === s.key) return info.leaf;
     }
-    return largest(leaves(s.root));
+    return largest(leaves(s.root)) || s.root; // everything else may be away
 }
 
 // Add a window to a space it isn't tiled in yet: where it is dropped or enters, or else back in its
@@ -563,18 +564,17 @@ function dropAt(s, leaf, p) {
         if (n.parent.horizontal === horizontal && n !== siblings[before ? 0 : siblings.length - 1]) break;
         n = n.parent;
     }
-    let group = n.parent, idx;
-    if (group) {
-        idx = group.children.indexOf(n) + (before ? 0 : 1);
-    } else { // the outer edge of the layout
-        if (leaf && n === outermost(leaf)) return null;
+    let group = n.parent;
+    if (!group) { // the outer edge of the layout
+        n = innermost(n);
+        if (n === leaf) return null;
         if (n.type === "leaf" || n.horizontal !== horizontal) return { split: n, horizontal: horizontal, before: before };
         group = n;
-        idx = before ? 0 : n.children.length;
     }
-    const own = group.children.indexOf(leaf);
-    if (own !== -1 && (idx === own || idx === own + 1)) return null; // already there
-    return { group: group, idx: idx };
+    const index = list => n === group ? (before ? 0 : list.length) : list.indexOf(n) + (before ? 0 : 1);
+    const siblings = shown(group), own = leaf ? siblings.indexOf(outermost(leaf)) : -1;
+    if (own !== -1 && (index(siblings) === own || index(siblings) === own + 1)) return null; // already there
+    return { group: group, idx: index(group.children) };
 }
 
 function applyDrop(s, leaf, drop) {
@@ -612,7 +612,7 @@ function layoutPreview(s, leaf, drop) {
     } else {
         trial.root = moved; // the first window in an empty space
     }
-    if (isShown(trial.root)) place(trial.root, area);
+    if (trial.root) place(trial.root, area);
     for (const l of leaves(trial.root)) applyGeometry(l);
     return moved.rect;
 }
@@ -866,9 +866,9 @@ function toggleTiling() {
     const s = currentSpace();
     if (!s) return;
     s.tiling = !s.tiling;
-    const windows = arr(workspace.stackingOrder).map(track).filter(i => i && (i.key === s.key || windowSpace(i.win) === s));
-    windows.sort((a, b) => !!b.place - !!a.place); // those with a place first, new ones around them
-    for (const info of windows) sync(info.win, { largest: true, noLayout: true });
+    for (const info of infos.values()) { // oldest first, so new windows go around those that have a place
+        if (info.key === s.key || windowSpace(info.win) === s) sync(info.win, { largest: true, noLayout: true });
+    }
     layout(s);
     osd(s.tiling ? "Tiling on" : "Tiling off", "view-grid");
 }

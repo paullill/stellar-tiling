@@ -737,7 +737,6 @@ test("turning tiling off and on again keeps the whole layout", () => {
     const k = nested(), before = k.layout();
     k.press("C", "ToggleWorkspace");
     for (const id of ["A", "B", "C", "D"]) assert.deepEqual(k.rect(id), [10, 10, 300, 200]);
-    k.focus("A"); // the stacking order changes meanwhile
     k.press("D", "ToggleWorkspace");
     same(k, before);
     k.press("A", "ToggleWorkspace");
@@ -780,6 +779,36 @@ test("tiles around a floated window behave as if it wasn't there", () => {
     k.resize("C", { width: 800 });
     same(k, { C: [0, 0, 800, 600], A: [800, 0, 400, 600], B: [10, 10, 300, 200] });
 
+    for (const [away, one, other] of [["C", "A", "B"], ["A", "B", "C"]]) { // swapping leaves the outer place alone
+        k = columns();
+        k.press(away, "Toggle");
+        k.press(one, "MoveRight");
+        k.press(away, "Toggle");
+        const order = Object.keys(k.wins).sort((a, b) => k.rect(a)[0] - k.rect(b)[0]);
+        assert.deepEqual(order, away === "C" ? [other, one, away] : [away, other, one]);
+    }
+
+    k = stack(); // A | (B / C)
+    k.resize("B", { height: 200 });
+    k.press("A", "Toggle");
+    const nudged = k.layout();
+    k.drag("C", 900, 590); // to its own bottom side
+    same(k, nudged);
+    k = columns();
+    k.resize("A", { width: 700 });
+    k.press("B", "Toggle");
+    const beside = k.layout();
+    k.drag("A", k.rect("C")[0] + 10, 300); // to where it is already, next to C
+    same(k, beside);
+
+    k = start();
+    k.open("A", "B");
+    k.press("B", "Toggle");
+    k.close("A");
+    k.open("C");
+    k.press("B", "Toggle"); // the whole screen is wide, so they go side by side
+    assert.deepEqual([k.rect("B")[3], k.rect("C")[3]], [600, 600]);
+
     k = stack(); // A | (B / C)
     k.press("C", "Toggle");
     k.open("D");
@@ -803,4 +832,14 @@ test("a place is given up when the window closes or is tiled elsewhere", () => {
     k.wins.C.moveTo(k.workspace.screens[1]);
     k.press("C", "Toggle");
     same(k, { A: [0, 0, 1200, 600], C: [1200, 0, 1200, 600] });
+    k.wins.C.moveTo(k.workspace.screens[0]); // like a new window, not back on top
+    same(k, { A: [0, 0, 600, 600], C: [600, 0, 600, 600] });
+
+    const m = columns();
+    m.resize("A", { width: 600 });
+    m.press("B", "Toggle");
+    m.close("B");
+    m.open("D");
+    m.drag("D", 1198, 300);
+    assert.equal(m.rect("D")[2], 400); // a third, not a quarter
 });

@@ -16,7 +16,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Rows and columns of any length:** three windows side by side are three equal columns, and stay in proportion when one is added or closed.
 - **Move windows anywhere:** by keyboard, step a window along its row, out into its own column, or into a neighbouring group.
 - **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag, and an outline marks where the window will land.
-- **Windows keep their place:** minimised, floated and fullscreen windows come back where they were, and so does the whole layout of a monitor that was unplugged.
+- **Windows keep their place:** minimised, floated and fullscreen windows come back where they were. So does the whole layout when you turn tiling off and on, or unplug a monitor and plug it back in.
 - **Floating windows stay on top** of the tiles.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
 - **Resize to rebalance:** resize a tiled window and its neighbour follows as you drag.
@@ -189,7 +189,7 @@ This repository root is also the KWin package root, so the install command can b
 
 - No tabbed window stacks: KWin scripts can't create them. Dropping on a tile's middle swaps instead.
 - No moving of whole groups, keyboard resize mode or layout presets.
-- Layouts are not remembered across logout, or when tiling is turned off and on again.
+- Layouts are not remembered across logout, or when the script is reloaded.
 - An app that refuses to get as small as its tile overlaps its neighbour.
 
 ## License

@@ -17,7 +17,7 @@ Reference for behaviour: `src/shell/layout/tiling/mod.rs` in pop-os/cosmic-comp.
    - otherwise the nearest side: split that tile;
    - within 32 px of that side: insert at that boundary in the enclosing row/column, or along the whole edge of the layout when there is nothing beyond;
    - Esc, or dropping on the window's own tile: nothing changes. (Its own left, right and bottom sides still work as edges, so a tile can be pulled out to the screen edge it touches.)
-4. **Places are kept.** Fullscreen keeps the tile reserved. A minimised or floated window returns to its old position and share if its row/column or its neighbour is still there.
+4. **Places are kept.** A window that is minimised, floated or untiled with its workspace keeps its place in the tree, marked as away and taking no space, so it returns exactly there in any order. Moves and drops treat it as not there. The place is given up when the window closes or is tiled elsewhere. Fullscreen keeps the tile reserved.
 5. **Shortcuts.** COSMIC's defaults stay. The README explains freeing the ones Plasma owns.
 
 ## Non-goals
