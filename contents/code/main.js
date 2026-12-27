@@ -305,20 +305,13 @@ function wantedSpace(info) {
 }
 
 // Which tile does a newly tiled window split?
-function pickTarget(s, info, opts) {
-    const ls = leaves(s.root).filter(l => l.id !== info.id);
-    if (!ls.length) return null;
-    if (opts.largest) return largest(ls);
+function pickTarget(s, opts) {
     const a = workspace.activeWindow;
-    if (a) {
-        const ai = infos.get(idOf(a));
-        if (ai && ai.key === s.key && ai.leaf && ai.id !== info.id) return ai.leaf;
+    for (const id of opts.largest ? [] : [a && idOf(a), s.lastFocusedId]) {
+        const info = infos.get(id);
+        if (info && info.key === s.key) return info.leaf;
     }
-    if (s.lastFocusedId && s.lastFocusedId !== info.id) {
-        const li = infos.get(s.lastFocusedId);
-        if (li && li.key === s.key && li.leaf) return li.leaf;
-    }
-    return largest(ls);
+    return largest(leaves(s.root));
 }
 
 // Remember where a tile is, so the window can return there after being minimised or floated.
@@ -366,7 +359,7 @@ function tile(s, info, opts) {
         const leaf = restorePlace(s, back);
         if (leaf) return leaf;
     }
-    return insertLeaf(s, info.id, pickTarget(s, info, opts));
+    return insertLeaf(s, info.id, pickTarget(s, opts));
 }
 
 // Put a window where it belongs (tiled in a space, or floating).
@@ -557,18 +550,15 @@ previewTimer.singleShot = true;
 previewTimer.timeout.connect(showPreview);
 
 function showPreview() {
-    if (!dragged) return;
     const drag = dragged.drag, target = dropTarget(dragged);
-    const s = dragged.leaf ? spaces.get(dragged.key) : null;
-    if (drag.previewed && drag.previewed !== target.space && drag.previewed !== s) layout(drag.previewed);
-    drag.previewed = target.space;
+    const home = dragged.leaf ? spaces.get(dragged.key) : null;
+    const away = target.space !== home ? target.space : null;
+    if (drag.previewed && drag.previewed !== away) layout(drag.previewed);
+    drag.previewed = away;
 
-    if (s && target.space && (target.space !== s || target.drop)) {
-        layoutPreview(s, dragged.leaf, target.space === s ? target.drop : null);
-    } else if (s) {
-        layout(s);
-    }
-    if (target.space !== s && target.drop) layoutPreview(target.space, null, target.drop);
+    if (home && (away || target.drop)) layoutPreview(home, dragged.leaf, away ? null : target.drop);
+    else if (home) layout(home);
+    if (away && target.drop) layoutPreview(away, null, target.drop);
 }
 
 function dragStart(info) {
@@ -576,7 +566,7 @@ function dragStart(info) {
         start: rect(info.win.frameGeometry),
         resize: info.win.resize,
         target: { space: null, drop: null },
-        previewed: null, // the space that last showed a preview
+        previewed: null, // the other space that is showing a preview
         snap: [options.electricBorderTiling, options.electricBorderMaximize]
     };
     if (!info.drag.resize) dragged = info;
@@ -600,7 +590,7 @@ function endDrag(target) {
     options.electricBorderMaximize = drag.snap[1];
     previewTimer.stop();
     dragged.drag = null;
-    if (drag.previewed && drag.previewed !== target && drag.previewed.key !== dragged.key) layout(drag.previewed);
+    if (drag.previewed && drag.previewed !== target) layout(drag.previewed);
     dragged = null;
 }
 
@@ -629,8 +619,8 @@ function dragEnd(info) {
             return;
         }
     }
-    if (s && windowSpace(w) === s) layout(s);
-    else sync(w);
+    sync(w);
+    if (info.leaf) layout(spaces.get(info.key));
 }
 
 // Move the boundary on one side of a tile, up to where `edge` is.

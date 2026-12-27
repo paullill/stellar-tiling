@@ -290,6 +290,17 @@ test("a floating window is not tiled by dragging it", () => {
     same(k, { A: [0, 0, 600, 600], B: [600, 0, 600, 600], C: [295, 295, 300, 200] });
 });
 
+test("floating a window or turning tiling off while dragging it", () => {
+    for (const name of ["Float", "Toggle"]) {
+        const k = start();
+        k.open("A", "B");
+        const g = k.grab("B", 300, 300);
+        k.press("B", name);
+        g.drop();
+        assert.deepEqual(k.rect("B"), [295, 295, 600, 600], name); // stays where it was let go
+    }
+});
+
 test("another window closing during a drag", () => {
     const k = stack();
     const g = k.grab("C", 500, 60);

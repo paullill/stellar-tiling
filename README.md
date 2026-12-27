@@ -13,7 +13,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Automatic tiling:** a new window splits the focused tile along its longer side.
 - **Rows and columns of any length:** three windows side by side are three equal columns, and stay in proportion when one is added or closed.
 - **Move windows anywhere:** by keyboard, step a window along its row, out into its own column, or into a neighbouring group.
-- **Drag and drop with a preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. An outline shows where the window will land.
+- **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag.
 - **Windows keep their place:** minimised, floated and fullscreen windows come back where they were.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
 - **Resize to rebalance:** resize a tiled window to move the boundary with its neighbour.
@@ -116,7 +116,7 @@ Tiling is **off by default** for each workspace. Press `Meta+Y` to enable it on 
 
 ### Mouse interaction
 
-Drag a tiled window (by its title bar, or anywhere with `Meta` held). The outline shows where it will land:
+Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go:
 
 - **On a tile's side:** share that tile, on that side.
 - **Close to a tile's side** (within 32 px)**:** go between the two tiles there, or along the whole edge of the screen if there is nothing beyond.
