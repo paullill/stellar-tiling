@@ -15,7 +15,7 @@ The goal is to bring a lightweight, keyboard-friendly auto-tiling workflow to KD
 - **Automatic tiling:** a new window splits the focused tile along its longer side.
 - **Rows and columns of any length:** three windows side by side are three equal columns, and stay in proportion when one is added or closed.
 - **Move windows anywhere:** by keyboard, step a window along its row, out into its own column, or into a neighbouring group.
-- **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag, and an outline marks where the window will land.
+- **Drag and drop with a live preview:** drop on a tile's side, between tiles, along a screen edge, or on a tile's middle to swap. The other windows make room as you drag, and an outline marks where the window will land. If you prefer, the window itself can snap into its new place while you hold it.
 - **Windows keep their place:** minimised, floated and fullscreen windows come back where they were. So does the whole layout when you turn tiling off and on, or unplug a monitor and plug it back in.
 - **Floating windows stay on top** of the tiles.
 - **Per-workspace toggle:** tiling can be turned on or off independently for each virtual desktop and monitor.
@@ -116,7 +116,7 @@ Tiling is **on by default** on every monitor and virtual desktop. Press `Meta+Y`
 
 ### Mouse interaction
 
-Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go, with a blue outline where yours will land:
+Drag a tiled window (by its title bar, or anywhere with `Meta` held). Pause for a moment and the other windows move to where they will be when you let go, with a blue outline where yours will land (you can change that in the settings):
 
 - **On a tile's side:** share that tile, on that side.
 - **Close to a tile's side** (within 32 px)**:** go between the two tiles there, or along the whole edge of the screen if there is nothing beyond.
@@ -136,6 +136,7 @@ Open **System Settings → Window Management → KWin Scripts**, select **Stella
 | Gap between windows (`InnerGap`) | `8 px` | Space between neighbouring tiles. |
 | Gap around screen edges (`OuterGap`) | `8 px` | Space between the outer edge of the tiling area and the usable screen area. |
 | Turn tiling on for new workspaces (`TileByDefault`) | On | If unticked, workspaces you have not used yet start floating until you press `Meta+Shift+Y`. Workspaces already in use stay as they are. |
+| Preview while dragging (`DropPreview`) | Blue outline | What marks the landing spot: a blue outline, the window itself in its new place and size, or just the empty space. |
 | Always float these apps (`FloatClasses`) | Empty | Comma-separated, case-insensitive window classes that should never be tiled. Add part of a title after a colon to float only some of an app's windows. |
 
 The graphical controls allow gaps from 0 to 64 pixels. Changes apply when you click **OK** or leave the settings window.

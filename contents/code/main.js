@@ -17,7 +17,10 @@ function start(workspace, options, { readConfig, registerShortcut, callDBus, tim
 
 // ───────────────────────── config ─────────────────────────
 
-const CFG = { innerGap: 8, outerGap: 8, tileByDefault: true, floatClasses: [] };
+const CFG = { innerGap: 8, outerGap: 8, tileByDefault: true, dropPreview: 0, floatClasses: [] };
+
+// dropPreview: what marks the landing spot while dragging
+const OUTLINE = 0, WINDOW = 1; // 2 = nothing, just the empty space
 
 function readBool(key, def) {
     const v = readConfig(key, def);
@@ -33,6 +36,7 @@ function loadConfig() {
     CFG.innerGap = readInt("InnerGap", 8);
     CFG.outerGap = readInt("OuterGap", 8);
     CFG.tileByDefault = readBool("TileByDefault", true);
+    CFG.dropPreview = readInt("DropPreview", OUTLINE);
     CFG.floatClasses = String(readConfig("FloatClasses", ""))
         .toLowerCase()
         .split(",")
@@ -487,7 +491,10 @@ function track(w) {
         if (info.leaving) leavingTimer.start();
         else sync(w);
     });
-    if (w.dock) on(w, "frameGeometryChanged", () => panelTimer.start());
+    on(w, "frameGeometryChanged", () => {
+        if (w.dock) panelTimer.start();
+        if (dragged === info) holdInPlace();
+    });
     on(w, "outputChanged", () => { info.leaving = false; sync(w); });
     on(w, "maximizedChanged", () => {
         info.maximized = !!w.maximizeMode;
@@ -618,15 +625,28 @@ function layoutPreview(s, leaf, drop) {
     return moved.rect;
 }
 
-// Give the dragged window its floating size, with the cursor at the same relative place in it.
+// Give the dragged window this size, with the cursor where it was grabbed.
 function resizeDragged(size) {
-    const w = dragged.win, g = w.frameGeometry, p = workspace.cursorPos;
-    w.frameGeometry = {
-        x: Math.round(p.x - (p.x - g.x) / g.width * size.width),
-        y: Math.round(p.y - (p.y - g.y) / g.height * size.height),
+    const p = workspace.cursorPos, { start, cursor } = dragged.drag;
+    dragged.win.frameGeometry = {
+        x: Math.round(p.x - (cursor.x - start.x) / start.width * size.width),
+        y: Math.round(p.y - (cursor.y - start.y) / start.height * size.height),
         width: size.width,
         height: size.height
     };
+}
+
+// Keep the dragged window in the place it previews. KWin puts it back under the cursor on every step, and when
+// the app has redrawn; this undoes that before it is painted. On Wayland a window only moves at once if it keeps
+// the size it has, which is not always the one asked for: terminals round it to whole characters.
+let holding = false;
+function holdInPlace() {
+    const w = dragged.win, g = w.frameGeometry, spot = dragged.drag.spot;
+    if (holding || !spot || !w.move) return;
+    holding = true;
+    if (g.x !== spot.x || g.y !== spot.y) w.frameGeometry = { x: spot.x, y: spot.y, width: g.width, height: g.height };
+    if (Math.abs(g.width - spot.width) > 30 || Math.abs(g.height - spot.height) > 30) w.frameGeometry = spot;
+    holding = false;
 }
 
 // Where a dragged window would go if it were dropped now: a tiled space and what to do there.
@@ -664,15 +684,23 @@ function showPreview() {
         spot = dragged.leaf.rect;
     }
     if (away) spot = layoutPreview(away, null, target.drop);
-    outline(spot);
+    outline(CFG.dropPreview === OUTLINE ? spot : null);
+
+    // Over its own tile the window stays in the user's hand, even if it previews its new place elsewhere.
+    const before = drag.spot;
+    drag.spot = CFG.dropPreview === WINDOW && (away || target.drop) ? spot : null;
+    if (drag.spot) { holdInPlace(); dragged.win.frameGeometry = drag.spot; }
+    else if (before) resizeDragged(drag.start);
 }
 
 function dragStart(info) {
     info.drag = {
         start: rect(info.win.frameGeometry),
+        cursor: { x: workspace.cursorPos.x, y: workspace.cursorPos.y },
         resize: info.win.resize,
         target: { space: null, drop: null },
         previewed: null, // the other space that is showing a preview
+        spot: null, // where the window itself is held as a preview
         moved: false,
         cancelled: false,
         shares: [], // of the groups around the tile
@@ -732,6 +760,7 @@ function dragEnd(info) {
         const target = drag.cancelled || !drag.target.space ? { space: null } : dropTarget(info);
         const out = outputAtCursor();
         const floats = s && !target.space && !drag.cancelled && drag.moved && out;
+        drag.spot = null;
         if (floats) resizeDragged(info.floatGeom);
         endDrag(target.space);
         if (floats) { // leaves its tile, and stays where it was dropped

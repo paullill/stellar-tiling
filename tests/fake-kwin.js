@@ -83,6 +83,17 @@ function start(opts = {}) {
             };
             for (const s of ["minimizedChanged", "fullScreenChanged", "desktopsChanged", "outputChanged",
                 "requestedTileChanged", "maximizedChanged", "frameGeometryChanged", "frameGeometryAboutToChange", "interactiveMoveResizeStarted", "interactiveMoveResizeStepped", "interactiveMoveResizeFinished"]) w[s] = signal();
+            if (/^terminal/.test(id)) { // its size is rounded, and KWin only moves it at once if it needn't change size
+                let now = w.frameGeometry;
+                const fit = v => Math.floor(v / 16) * 16;
+                Object.defineProperty(w, "frameGeometry", {
+                    get: () => now,
+                    set(r) {
+                        if (r.width === now.width && r.height === now.height) now = r;
+                        else w.redraw = () => { delete w.redraw; now = { x: r.x, y: r.y, width: fit(r.width), height: fit(r.height) }; };
+                    }
+                });
+            }
             wins[id] = w;
             focus(id);
             workspace.windowAdded.emit(w);
@@ -107,16 +118,22 @@ function start(opts = {}) {
         w.requestedTileChanged.emit();
     }
 
-    // Grab a window `dx` from its left side and hold it with the cursor at (x, y).
+    // Grab a window `dx` from its left side and hold it with the cursor at (x, y). On every step KWin puts it
+    // back under the cursor, at the same relative place if its size has changed.
     function grab(id, x, y, dx = 5) {
         const w = wins[id], start = w.frameGeometry;
+        workspace.cursorPos = { x: start.x + dx, y: start.y + 5 };
         w.move = true;
         w.interactiveMoveResizeStarted.emit();
         const held = {
             sweep(x, y) { // without stopping there
                 workspace.cursorPos = { x, y };
                 w.frameGeometryAboutToChange.emit();
-                w.frameGeometry = Object.assign({}, start, { x: x - dx, y: y - 5 });
+                const { width, height } = w.frameGeometry;
+                w.frameGeometry = {
+                    x: Math.round(x - dx / start.width * width), y: Math.round(y - 5 / start.height * height), width, height
+                };
+                w.frameGeometryChanged.emit();
                 w.interactiveMoveResizeStepped.emit(w.frameGeometry);
             },
             over(x, y) {

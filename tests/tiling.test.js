@@ -383,6 +383,67 @@ test("while dragging, the other windows make room and an outline marks the spot"
     }
 });
 
+test("the preview can show the window itself in its new place", () => {
+    for (const [x, y] of [[300, 300], [100, 300], [300, 595], [1195, 450], [5, 300], [900, 5]]) {
+        const k = stack();
+        k.saved.DropPreview = 1;
+        k.open("systemsettings");
+        k.close("systemsettings");
+        k.focus("C");
+        const g = k.grab("C", x, y), held = k.layout();
+        assert.equal(k.shown.outline, null);
+        g.sweep(x + 2, y - 2); // it stays there while the cursor moves on a little
+        assert.deepEqual(k.layout(), held);
+        g.drop();
+        assert.deepEqual(k.layout(), held, `at ${x},${y}`); // nothing moves any more
+    }
+    const k = start({ config: { DropPreview: 1 } });
+    k.open("A", "B", "C");
+    const g = k.grab("C", 300, 100);
+    assert.deepEqual(k.rect("C"), [0, 0, 600, 300]);
+    g.over(900, 450); // back over its own tile: in the user's hand again
+    assert.deepEqual(k.rect("C"), [895, 445, 600, 300]);
+    g.over(300, 100);
+    g.cancel();
+    same(k, STACK);
+});
+
+test("the window itself as preview, for an app that rounds its size", () => {
+    const k = start({ config: { DropPreview: 1 } });
+    const redraw = () => Object.values(k.wins).forEach(w => w.redraw && w.redraw());
+    k.open("A", "terminal", "B");
+    redraw();
+    k.press("B", "MoveUp"); // A | (B / terminal)
+    redraw();
+    const g = k.grab("terminal", 300, 107); // over the top of A: 600x300 there
+    redraw();
+    for (const [x, y] of [[302, 105], [310, 90], [290, 100]]) {
+        g.sweep(x, y);
+        assert.deepEqual(k.rect("terminal"), [0, 0, 592, 288]);
+    }
+});
+
+test("the window itself as preview, where it can't be tiled", () => {
+    const k = start({ screens: 2, config: { DropPreview: 1 } });
+    k.open("A", "B");
+    k.workspace.activeScreen = k.workspace.screens[1];
+    k.press("B", "ToggleWorkspace");
+    const g = k.grab("B", 300, 100);
+    assert.deepEqual(k.rect("B"), [0, 0, 1200, 300]);
+    g.over(1900, 300);
+    assert.deepEqual(k.rect("B"), [1895, 295, 600, 600]);
+    g.drop();
+    assert.deepEqual(k.rect("B").slice(2), [300, 200]);
+});
+
+test("the preview can be just the empty space", () => {
+    const k = start({ config: { DropPreview: 2 } });
+    k.open("A", "B", "C");
+    k.grab("C", 300, 100);
+    assert.equal(k.shown.outline, null);
+    same(k, { A: [0, 300, 600, 300], B: [600, 0, 600, 600], C: [295, 95, 600, 300] });
+});
+
 test("the preview follows the cursor and goes back when there is nothing to do", () => {
     const k = stack();
     const g = k.grab("C", 300, 300);

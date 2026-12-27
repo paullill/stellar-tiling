@@ -16,6 +16,10 @@
       <label>Turn tiling on for new workspaces</label>
       <default>true</default>
     </entry>
+    <entry name="DropPreview" type="Int">
+      <label>What marks the landing spot while dragging: 0 = blue outline, 1 = the window itself, 2 = empty space</label>
+      <default>0</default>
+    </entry>
     <entry name="FloatClasses" type="String">
       <label>Window classes that always float</label>
       <default></default>

@@ -45,20 +45,46 @@
     </widget>
    </item>
    <item row="3" column="0">
+    <widget class="QLabel" name="previewLabel">
+     <property name="text">
+      <string>Preview while dragging:</string>
+     </property>
+    </widget>
+   </item>
+   <item row="3" column="1">
+    <widget class="QComboBox" name="kcfg_DropPreview">
+     <item>
+      <property name="text">
+       <string>Blue outline</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>The window in its new place</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Empty space only</string>
+      </property>
+     </item>
+    </widget>
+   </item>
+   <item row="4" column="0">
     <widget class="QLabel" name="floatLabel">
      <property name="text">
       <string>Always float these apps:</string>
      </property>
     </widget>
    </item>
-   <item row="3" column="1">
+   <item row="4" column="1">
     <widget class="QLineEdit" name="kcfg_FloatClasses">
      <property name="placeholderText">
       <string>e.g. steam, thunderbird:write</string>
      </property>
     </widget>
    </item>
-   <item row="4" column="1">
+   <item row="5" column="1">
     <widget class="QLabel" name="floatHint">
      <property name="text">
       <string>Comma-separated window classes; add part of a title after a colon to float only those windows. Find the class with: right-click a title bar → More Actions → Configure Special Window Settings → Detect Window Properties.</string>
